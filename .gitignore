@@ -1,0 +1,45 @@
+# ─── Data: never publish a customer's database or their files ───
+data/stock.db
+data/stock.db-wal
+data/stock.db-shm
+data/demo.db
+data/*.db
+data/backup/
+data/files/
+# the old pre-v2 copies and any working database
+data/stock_v1.db
+data/*- save.db
+
+# Example / reference data that is not ours to redistribute
+*CAT_Parts_List*.xlsx
+"list of parts example/"
+"rest of free ERP*.xlsx"
+
+# ─── Python ───
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ─── Editors / OS ───
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ─── Build / misc ───
+*.log
+*.tmp
+~$*
+
+# first administrator password of a new install
+data/FIRST-ADMIN.txt
+
+# old screen background (source unknown, replaced by a CSS gradient) — never publish
+frontend/design/background.jpg
