@@ -1,0 +1,116 @@
+# Freyja - automatic build
+#
+# Every push / pull request: runs the tests on Linux and Windows.
+# A tag like v1.0.0 (or "Run workflow" by hand): builds the Windows installer on
+# GitHub's own computer, sends it to SignPath to be signed as PFB Project LTD, and
+# prepares a DRAFT GitHub release with the signed installer. Nothing is published
+# until Clement opens the draft and clicks "Publish release".
+#
+# Signing only runs once these are set in the repo (Settings > Secrets and variables > Actions):
+#   secret   SIGNPATH_API_TOKEN
+#   variable SIGNPATH_ORGANIZATION_ID
+#   variable SIGNPATH_PROJECT_SLUG        (e.g. freyja)
+#   variable SIGNPATH_SIGNING_POLICY_SLUG (e.g. release-signing)
+# Until then the build still runs and keeps the UNSIGNED installer as a private
+# build artifact (for testing only) - no release is created from it.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx aiosmtpd
+      - name: Tests
+        run: python -m pytest -q tests
+
+  installer:
+    needs: tests
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write          # only to create the draft release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version check
+        shell: pwsh
+        run: |
+          $v = (Select-String backend\core.py -Pattern 'APP_VERSION = "([^"]+)"').Matches[0].Groups[1].Value
+          "VERSION=$v" | Out-File -Append $env:GITHUB_ENV
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$v") {
+            throw "Tag ${{ github.ref_name }} does not match APP_VERSION $v in backend\core.py"
+          }
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./installer/build.ps1
+
+      - name: Keep the unsigned installer
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: Freyja-Setup-${{ env.VERSION }}-unsigned
+          path: installer/Output/Freyja-Setup-${{ env.VERSION }}.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Sign with SignPath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Check the signature
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem signed -Recurse -Filter *.exe | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $exe.FullName
+          Write-Host "Signature: $($sig.Status) - $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne "Valid") { throw "The installer is not validly signed" }
+          "SIGNED_EXE=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Draft release (signed installer only)
+        if: vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Freyja ${{ env.VERSION }}
+          body: |
+            See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md).
+
+            Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+          files: ${{ env.SIGNED_EXE }}
