@@ -420,7 +420,7 @@ async function loadInvoiceList() {
       <td><b>${esc(i.num ?? i.id)}</b></td><td>${esc(i.ref ?? '')}</td><td>${esc(i.type_name ?? i.type)}</td>
       <td class="nowrap">${esc(i.ddoc ?? '')}</td><td class="nowrap">${esc(i.ddue ?? '')}</td>
       <td>${esc(i.trd_code)} — ${esc(i.trd_name)}</td><td>${esc(i.own_name ?? '')}</td>
-      <td class="num">${i.nlines}</td><td class="num">${esc(i.cur ?? '')} ${num(i.amt, 2)}</td>
+      <td class="num">${i.nlines}</td><td class="num">${money(i.amt, esc(i.cur ?? ''))}</td>
       <td>${matchFlag(i.mst)}</td>
       <td>${paidCell(i, todayIso())}</td>
     </tr>`).join('') : '<tr><td colspan="11" class="empty-msg">No invoice recorded yet.</td></tr>';

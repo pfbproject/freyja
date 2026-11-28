@@ -44,18 +44,36 @@ function esc(v) {
 }
 function num(v, d = 2) { return v === null || v === undefined ? '—' : Number(v).toFixed(d); }
 function qtyFmt(v) { return v === null || v === undefined ? '—' : Number(v).toLocaleString('en-IE', { maximumFractionDigits: 3 }); }
+// One way to show a date everywhere: 27/11/2026 (and 27/11/2026 16:13 with a time).
+const _p2 = n => String(n).padStart(2, '0');
+function fmtDate(v) {
+  if (!v) return '';
+  if (typeof v === 'string') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    return v;
+  }
+  return isNaN(v) ? '' : `${_p2(v.getDate())}/${_p2(v.getMonth() + 1)}/${v.getFullYear()}`;
+}
 // A stamp the database wrote in UTC ('YYYY-MM-DD HH:MM:SS'), shown in local time.
-// A plain date (older rows) is shown as it is.
+// A plain date (older rows) is shown as a date.
 function utcLocal(s) {
   if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return fmtDate(s);
   const d = new Date(s.replace(' ', 'T') + 'Z');
-  return isNaN(d) ? s : d.toLocaleString('en-IE', { dateStyle: 'short', timeStyle: 'short' });
+  return isNaN(d) ? s : `${fmtDate(d)} ${_p2(d.getHours())}:${_p2(d.getMinutes())}`;
+}
+// An amount with its currency, the same way on every screen: EUR 1,198.33
+function money(v, cur) {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = Number(v).toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return cur ? `${cur} ${n}` : n;
 }
 
 function setMsg(id, text, kind = '') {
   const el = document.getElementById(id);
   el.className = 'msg' + (kind ? ' ' + kind : '');
-  el.innerHTML = text;
+  el.innerHTML = kind === 'err' && text ? `<span class="oops-face" title="Oops"></span>${text}` : text;
 }
 // Home location: every location picker opens on the person's own warehouse
 // (Parameters > Users). They can still switch to any location they may use.
@@ -89,15 +107,41 @@ function printDoc(path) {
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 
 // fetch JSON; throws Error(detail) on HTTP errors so callers can show the message.
+// Freyja the dog: asleep when there is nothing to do, upside down when something went wrong.
+function freyjaNap(html) {
+  return `<div class="freyja-state"><img src="/static/design/freyja-nap.jpg" alt="Freyja asleep"><span>${html}</span></div>`;
+}
+function freyjaOops(html) {
+  return `<div class="freyja-state"><img src="/static/design/freyja-oops.jpg" alt="Freyja upside down"><span>${html}</span></div>`;
+}
+// The server cannot be reached: one banner at the bottom, gone as soon as it answers again.
+function serverLost(lost) {
+  let b = document.getElementById('server-lost');
+  if (!lost) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement('div');
+  b.id = 'server-lost';
+  b.innerHTML = freyjaOops('<b>Oops, something is upside down.</b><br>Freyja cannot reach its server. ' +
+    'Check the computer it runs on is on, then try again.');
+  document.body.appendChild(b);
+}
+
 async function api(path, method = 'GET', body = undefined) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (TOKEN) headers['X-Token'] = TOKEN;
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    serverLost(true);
+    throw new Error('Freyja cannot reach its server — is it running?');
+  }
+  serverLost(false);
   let data = null;
   try { data = await res.json(); } catch (e) { /* empty */ }
   // 401 on the sign-in call itself just means the code or password is wrong.

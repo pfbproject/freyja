@@ -212,41 +212,46 @@ def _mail_party(conn, dtyp, num):
     return r["trd"] if r and r["trd"] else None
 
 
+def compose(conn, att_id: int, request: Request):
+    """What a document's e-mail holds: recipients, subject, text and the PDF.
+    Used for the .eml draft and for sending it straight away (mail.py)."""
+    import printing
+    import thirdparties
+    a = _att(conn, att_id)
+    if a["kind"] != "DOC" or a["dtyp"] not in MAIL_DOC:
+        raise HTTPException(400, "Only the documents the software issued (order, delivery note, invoice…) can be emailed")
+    _check(request, a["area"], 1, "Emailing a document")
+    p = FILES_DIR / a["path"]
+    if not p.exists():
+        raise HTTPException(410, f"{a['name']} is listed but its file is missing on the server")
+    trd = _mail_party(conn, a["dtyp"], a["num"])
+    to = thirdparties.main_contact_for(conn, trd, MAIL_DOC[a["dtyp"]]) if trd else []
+    own, lang = _mail_own_lang(conn, a["dtyp"], a["num"], trd)
+    s = printing.doc_settings(conn, "DL" if a["dtyp"] == "DC" else a["dtyp"], own["id"] if own else None, lang)
+    tags = {"contact": to[0]["name"] if to else "", "number": a["num"] or "",
+            "document": MAIL_TITLE[a["dtyp"]], "company": own["name"] if own else "",
+            "party": _party_name(conn, trd), "date": datetime.now().strftime("%d/%m/%Y")}
+    tags["amount"], tags["due"] = _mail_amounts(conn, a["dtyp"], a["num"])
+    return {"att": a, "to": to, "subject": _fill(s["msub"] or DEFAULT_SUBJECT, tags),
+            "body": _fill(s["mbod"] or DEFAULT_BODY, tags), "file": p, "own": own, "trd": trd}
+
+
 @router.get("/api/files/{att_id}/eml")
 def email_draft(att_id: int, request: Request):
     from email.message import EmailMessage
     from email.utils import formataddr
-    import printing
-    import thirdparties
     conn = get_conn()
     try:
-        a = _att(conn, att_id)
-        if a["kind"] != "DOC" or a["dtyp"] not in MAIL_DOC:
-            raise HTTPException(400, "Only the documents the software issued (order, delivery note, invoice…) can be emailed")
-        area = a["area"]
-        _check(request, area, 1, "Emailing a document")
-        p = FILES_DIR / a["path"]
-        if not p.exists():
-            raise HTTPException(410, f"{a['name']} is listed but its file is missing on the server")
-        trd = _mail_party(conn, a["dtyp"], a["num"])
-        to = thirdparties.main_contact_for(conn, trd, MAIL_DOC[a["dtyp"]]) if trd else []
-        own, lang = _mail_own_lang(conn, a["dtyp"], a["num"], trd)
-        s = printing.doc_settings(conn, "DL" if a["dtyp"] == "DC" else a["dtyp"], own["id"] if own else None, lang)
-        tags = {"contact": to[0]["name"] if to else "", "number": a["num"] or "",
-                "document": MAIL_TITLE[a["dtyp"]], "company": own["name"] if own else "",
-                "party": _party_name(conn, trd), "date": datetime.now().strftime("%d/%m/%Y")}
-        tags["amount"], tags["due"] = _mail_amounts(conn, a["dtyp"], a["num"])
-        subject = _fill(s["msub"] or DEFAULT_SUBJECT, tags)
-        body = _fill(s["mbod"] or DEFAULT_BODY, tags)
+        m = compose(conn, att_id, request)
+        a = m["att"]
         msg = EmailMessage()
         msg["X-Unsent"] = "1"
-        if to:
-            msg["To"] = ", ".join(formataddr((t["name"], t["mail"])) for t in to)
-        msg["Subject"] = subject
-        msg.set_content(body)
-        data = p.read_bytes()
+        if m["to"]:
+            msg["To"] = ", ".join(formataddr((t["name"], t["mail"])) for t in m["to"])
+        msg["Subject"] = m["subject"]
+        msg.set_content(m["body"])
         mt, _, st = (a["mime"] or "application/octet-stream").partition("/")
-        msg.add_attachment(data, maintype=mt, subtype=st or "octet-stream", filename=a["name"])
+        msg.add_attachment(m["file"].read_bytes(), maintype=mt, subtype=st or "octet-stream", filename=a["name"])
         out = msg.as_bytes()
     finally:
         conn.close()

@@ -13,6 +13,58 @@ py -m uvicorn main:app --reload
 
 Open http://localhost:8000
 
+## Installing and running (1.0)
+
+- `launcher.py` is the entry point the installer uses: `open` (start if needed, open
+  Edge/Chrome with `--app=`), `serve` (supervisor: runs `launcher.py run` and restarts it
+  with a growing pause if it dies; quits if another copy already answers the port),
+  `run` (uvicorn in-process), `stop` (stop file + kills the pids in `data/freyja*.pid`),
+  `cert`, `info`. Settings: `freyja.ini` next to it (`mode` local|team, `port`, `data`,
+  optional `cert_file`/`key_file`), else `FREYJA_INI`, else `%ProgramData%\Freyja\freyja.ini`.
+  No ini = local mode, port 8000, `data/` next to the launcher. Logs: `data/logs/freyja.log`.
+- Local mode listens on 127.0.0.1 only, plain HTTP. Team mode listens on 0.0.0.0 with
+  HTTPS; `certs.py` makes a CA (10 years) and a server certificate signed by it
+  (800 days, every hostname and IP of the machine), renewed at start when a name/IP
+  changed or < 60 days are left. Laptops trust the CA once
+  (`/cert/install-freyja-certificate.cmd` + `/cert/freyja-ca.cer`, public routes).
+- `installer/`: `build-installer.cmd` → `build.ps1` downloads the embeddable Python,
+  pip-installs `requirements.txt` into it, copies the program (no data, no
+  background.jpg), smoke-tests it, then compiles `freyja.iss` (Inno Setup 6, fetched with
+  winget if missing). Program in `Program Files\Freyja\{python,freyja}`, data in
+  `C:\ProgramData\Freyja\data` (users-modify, never uninstalled). Local mode: a
+  Startup-folder shortcut runs `serve` at log-in. Team mode: scheduled task "Freyja"
+  ONSTART as SYSTEM, firewall rule (domain/private) on 8443, CA added to the machine
+  Root store. The mode is remembered for updates (Inno previous data).
+- `firstrun.py`: while `FIRST-ADMIN.txt` exists and ADMIN still has `fchg`, the sign-in
+  page shows the setup (ADMIN password ≥ 8, second backup folder). `/api/setup*` only
+  accepts 127.0.0.1/::1; afterwards it answers 409.
+- `backups.py`: cfg `bak.dir2`. Every `backup_db` copy (startup, 6-hourly, manual) also
+  goes to `<dir2>/Freyja backups/` (20 kept) and `data/files` is mirrored to
+  `<dir2>/Freyja backups/files/` (new/changed only, nothing deleted). `detect_places()`
+  finds OneDrive (env + `~/OneDrive*`), Google Drive (`X:\My Drive`, home folders, macOS
+  CloudStorage), Dropbox, iCloud, Box, pCloud, Nextcloud. Routes under SET.
+- PWA: `/manifest.webmanifest` and `/sw.js` (no caching, it only makes the browser offer
+  "Install as an app"). Icons in `frontend/design/freyja-*.png|.ico|.svg` (placeholder
+  "F", to replace with the mascot artwork).
+- Rate Freyja (`frontend/js/rating.js`): the browser posts stars/comment/e-mail/version
+  to the Netlify form `freyja-rating` on pfb-project.com (no-cors). The site must declare
+  that form (hidden `<form name="freyja-rating" data-netlify="true">` with fields stars,
+  comment, email, version).
+- Look (1.0): default theme `freyja` (`<html data-theme="freyja">`, `applyTheme('')` →
+  freyja; the old default is `warm` = the base `:root` values). `fmtDate()` / `utcLocal()` /
+  `money()` in core.js; tables.js also turns ISO dates in list cells into dd/mm/yyyy (sorts on
+  `data-iso`) and puts the napping Freyja in empty "Nothing…" rows. Long static `.hint`s
+  (no id, ≥140 chars) fold behind "? How this works" (freyja.js `foldHints`).
+- Freyja the helper (`frontend/js/freyja.js`): mascot bottom-right for signed-in users;
+  bubble = first steps (`GET /api/firststeps`, firstrun.py) + `SCREEN_HELP[screen id]` +
+  links. Opens by itself once per user/browser (localStorage `freyja-hello-<code>`) when
+  steps are left; closes when the screen changes unless a first step took them there.
+  Pictures in `frontend/design/`: `freyja-mascot.png` (cut-out from the PFB site),
+  `freyja-nap.jpg` / `freyja-oops.jpg` (background blurred, no EXIF), icons
+  `freyja-64/192/512.png`, `freyja.ico`.
+- Sign-in brake in `auth.py` (`LOCK_FAILS` 5 per code, `LOCK_FAILS_ADDR` 20 per address,
+  `LOCK_MINUTES` 15, in memory).
+
 ## Getting back in (local admin, no backdoor)
 
 There is no master password and no hidden account: credentials live only in each

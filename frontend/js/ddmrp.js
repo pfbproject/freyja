@@ -12,7 +12,7 @@ async function ddmrpProfiles() {
   return DDMRP_PROFILES;
 }
 
-const ddmDate = s => s ? new Date(s.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IE') : '';
+const ddmDate = s => fmtDate(s);
 
 // ══════════════ Parameters > DDMRP ══════════════
 async function loadDdmrpTab() {

@@ -6,6 +6,11 @@ data/demo.db
 data/*.db
 data/backup/
 data/files/
+# secrets and first-start notes: never in git
+data/secret.key
+data/FIRST-ADMIN.txt
+data/*.db-wal
+data/*.db-shm
 # the old pre-v2 copies and any working database
 data/stock_v1.db
 data/*- save.db
@@ -43,3 +48,12 @@ data/FIRST-ADMIN.txt
 
 # old screen background (source unknown, replaced by a CSS gradient) — never publish
 frontend/design/background.jpg
+
+# ─── Installer and launcher ───
+installer/build/
+installer/Output/
+data/certs/
+data/logs/
+data/*.pid
+data/freyja.stop
+freyja.ini

@@ -224,6 +224,7 @@
   }
   .login-box h3 { margin-top: 0; }
   .login-version { text-align: center; color: #555; font-size: 12px; margin-top: 18px; }
+  .login-cert { max-width: 420px; margin: 14px auto 0; font-size: 12px; color: #555; text-align: center; }
   #user-strip {
     position: fixed; top: 0; right: 0; z-index: 50;
     display: flex; align-items: center; gap: 10px;
@@ -596,3 +597,178 @@ tr.cnt-var-plus td.cnt-var { color: #1e6b1e; font-weight: 600; }
             background: #fff; border-radius: 6px; display: flex; align-items: center; justify-content: center;
             overflow: hidden; z-index: 2; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
 .part-pic img { max-width: 100%; max-height: 100%; cursor: zoom-in; }
+
+  /* Rate Freyja */
+  .rate-stars { display: flex; gap: 4px; margin: 4px 0 12px; }
+  .rate-stars button { font-size: 30px; line-height: 1; background: none; border: none; cursor: pointer;
+    color: #c9c9c9; padding: 0 2px; }
+  .rate-stars button.on { color: #e8a33d; }
+  .rate-stars button:hover { transform: scale(1.12); }
+
+/* ═══════════ 1.0 polish ═══════════ */
+
+/* "Freyja" — the calm default theme (white, grey, Freyja green). The old
+   default is still there as "Warm" in My account. */
+:root[data-theme="freyja"] {
+  --orange: #2f5d50; --field-blue: #ffffff; --field-border: #c4ccd3;
+  --panel: #ffffff; --panel-row-a: #ffffff; --panel-row-b: #f5f7f8;
+  --tab-active: #ffffff; --tab-inactive: #eceff2; --header-bg: #f5f7f8;
+  --text: #1f2a33;
+}
+:root[data-theme="freyja"] body { background: #f1f3f5; }
+:root[data-theme="freyja"] table.stock-table th { background: #e9f0ed; border-color: #c4ccd3; }
+:root[data-theme="freyja"] table.stock-table td { border-color: #dde2e6; }
+:root[data-theme="freyja"] table.stock-table th.tbl-sortable:hover,
+:root[data-theme="freyja"] table.stock-table th.sortable:hover { background: #d9e6e0; }
+:root[data-theme="freyja"] tr.tbl-filter-row th { background: #f6f8f9; }
+:root[data-theme="freyja"] table.stock-table tbody tr:hover { background: #eef4f1; }
+:root[data-theme="freyja"] table.stock-table tbody tr.selected { background: #dcebe5; outline-color: #2f5d50; }
+:root[data-theme="freyja"] .act-btn:hover,
+:root[data-theme="freyja"] .back-btn:hover,
+:root[data-theme="freyja"] .modal-actions button:hover { background: #e7efec; }
+:root[data-theme="freyja"] .act-btn.primary:hover { background: #3a7262; }
+:root[data-theme="freyja"] .lookup-btn { background: #2f5d50; color: #fff; border-color: #2f5d50; }
+:root[data-theme="freyja"] .field input.searchable,
+:root[data-theme="freyja"] .info-field input:not([readonly]),
+:root[data-theme="freyja"] .field select,
+:root[data-theme="freyja"] .small-input { border-color: #aab5be; }
+:root[data-theme="freyja"] .nav-item.active { background: #e7efec; }
+:root[data-theme="freyja"] #nav-tree { box-shadow: 1px 0 0 #dde2e6; border-right-color: #dde2e6; }
+:root[data-theme="freyja"] .tab-panel,
+:root[data-theme="freyja"] .modal-box,
+:root[data-theme="freyja"] .login-box { box-shadow: 0 1px 3px rgba(20, 40, 50, .06); }
+:root[data-theme="freyja"] .modal-box,
+:root[data-theme="freyja"] .login-box { background: #fff; }
+
+/* Read-only fields look read-only, in every theme */
+input[readonly]:not([type=checkbox]):not(.cell-input),
+.info-field input[readonly], .field input[readonly] {
+  background-image: linear-gradient(rgba(60, 70, 80, .07), rgba(60, 70, 80, .07));
+  border-style: dashed; cursor: default; color: #4a5560;
+}
+:root[data-theme="freyja"] input[readonly]:not([type=checkbox]):not(.cell-input) { background-color: #f1f3f5; }
+:root[data-theme="dark"] input[readonly]:not([type=checkbox]):not(.cell-input) { color: #b9c4cf; }
+
+/* Drop-downs in forms match the text boxes next to them */
+.info-field select, .info-row select {
+  background: #fff; border: 2px solid var(--field-border); border-radius: 4px;
+  padding: 7px 8px; font-size: 15px; color: var(--text); min-height: 38px;
+}
+:root[data-theme="dark"] .info-field select, :root[data-theme="dark"] .info-row select { background: var(--field-blue); }
+
+/* Filter bars: boxes shrink instead of running into each other, buttons keep their size */
+.field input, .field select { min-width: 0; }
+.field-row > .act-btn, .field-row > button { flex: none; }
+
+/* Screen headings: the screen name is the title; the brand lives at the top of the menu */
+body.has-nav .app-header { display: none; }
+body.has-nav .badge {
+  display: block; background: none; border: none; padding: 0; margin: 4px 0 16px;
+  font-size: 26px; font-weight: 700; color: var(--text);
+}
+body.has-nav .badge br { display: none; }
+#screen-welcome .app-header { display: flex; }
+.nav-brand { display: flex; align-items: center; gap: 9px; padding: 2px 14px 14px; font-weight: 700;
+  font-size: 19px; color: var(--orange); cursor: pointer; }
+.nav-brand img { width: 34px; height: 34px; border-radius: 9px; }
+
+/* Tabs stay on one line; a long row scrolls instead of wrapping */
+.tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.tab-btn { padding: 8px clamp(9px, 1vw, 16px); font-size: 14px; }
+
+/* Freyja the dog: empty and "oops" states */
+.freyja-state { display: flex; align-items: center; gap: 14px; padding: 10px 4px; color: #5b6670; }
+.freyja-state img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover;
+  box-shadow: 0 0 0 3px #fff, 0 1px 4px rgba(0,0,0,.18); flex: none; }
+.freyja-state b { color: var(--text); }
+td .freyja-state { justify-content: center; }
+.oops-face { display: inline-block; width: 22px; height: 22px; border-radius: 50%; vertical-align: -6px;
+  margin-right: 7px; background: url(/static/design/freyja-oops.jpg) center / cover; }
+#server-lost { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 200;
+  background: #fff; border: 2px solid #c1560e; border-radius: 10px; padding: 6px 16px 6px 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.18); max-width: 520px; }
+.dash-allclear { margin-bottom: 10px; }
+
+/* ─── Freyja the helper ─── */
+#freyja-buddy { position: fixed; right: 18px; bottom: 0; z-index: 150; display: none; }
+body.has-nav #freyja-buddy { display: block; }
+#freyja-dog { background: none; border: none; padding: 0; cursor: pointer; display: block;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,.25)); transition: transform .15s; }
+#freyja-dog img { height: 74px; display: block; }
+body.has-nav .screen { padding-bottom: 96px; }
+#freyja-dog:hover { transform: translateY(-4px) rotate(-3deg); }
+#freyja-paw { display: none; position: fixed; right: 0; bottom: 70px; border: 1px solid #c4ccd3; border-right: none;
+  background: #fff; border-radius: 10px 0 0 10px; padding: 6px 8px; cursor: pointer; font-size: 18px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+#freyja-buddy.hidden #freyja-dog, #freyja-buddy.hidden #freyja-bubble { display: none; }
+#freyja-buddy.hidden #freyja-paw { display: block; }
+#freyja-bubble { display: none; position: absolute; right: 8px; bottom: 82px; width: 330px; max-height: 70vh;
+  overflow-y: auto; background: #fff; color: #1f2a33; border: 1px solid #c4ccd3; border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(20,40,50,.18); padding: 12px 14px; font-size: 14px; }
+#freyja-bubble.open { display: block; }
+#freyja-bubble::after { content: ''; position: absolute; right: 36px; bottom: -8px; width: 14px; height: 14px;
+  background: #fff; border-right: 1px solid #c4ccd3; border-bottom: 1px solid #c4ccd3; transform: rotate(45deg); }
+.fy-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; margin-bottom: 6px; color: #2f5d50; }
+.fy-x { background: none; border: none; font-size: 20px; cursor: pointer; color: #6b7680; line-height: 1; }
+.fy-sec { border-top: 1px solid #eceff2; padding: 8px 0; }
+.fy-sec p { margin: 4px 0; line-height: 1.4; }
+.fy-title { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: #6b7680;
+  display: flex; justify-content: space-between; }
+.fy-bar { height: 6px; background: #eceff2; border-radius: 3px; margin: 6px 0 4px; overflow: hidden; }
+.fy-bar i { display: block; height: 100%; background: #2f5d50; }
+.fy-steps { list-style: none; margin: 4px 0 0; padding: 0; }
+.fy-steps li { display: flex; gap: 8px; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.fy-steps li:hover { background: #eef4f1; }
+.fy-steps li.done { cursor: default; color: #8a949c; }
+.fy-steps li.done:hover { background: none; }
+.fy-steps small { color: #5b6670; }
+.fy-tick { flex: none; width: 18px; height: 18px; border: 2px solid #aab5be; border-radius: 50%; font-size: 11px;
+  display: flex; align-items: center; justify-content: center; color: #fff; margin-top: 1px; }
+.fy-steps li.done .fy-tick { background: #2f5d50; border-color: #2f5d50; }
+.fy-done { color: #2f5d50; font-weight: 600; }
+.fy-small { font-size: 12px; color: #6b7680; }
+.fy-links { border-top: 1px solid #eceff2; padding-top: 8px; display: flex; gap: 14px; font-size: 13px; }
+.fy-links a { color: #2f5d50; }
+@media print { #freyja-buddy { display: none !important; } }
+
+/* "? How this works": the long explanations are folded */
+.hint.folded { display: none; }
+.hint.folded.unfolded { display: block; }
+.help-line { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #5b6670; cursor: pointer;
+  margin: 6px 0; user-select: none; }
+.help-line:hover span { text-decoration: underline; }
+.help-q { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--orange); color: var(--orange);
+  background: #fff; font-weight: 700; font-size: 12px; line-height: 1; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; }
+
+/* First-start page: labels above the boxes, every box the same width */
+.setup-box { max-width: 460px; }
+.setup-box .field-row { display: block; margin: 0 0 12px; }
+.setup-box .field { display: block; max-width: none !important; }
+.setup-box .field label { display: block; min-width: 0; text-align: left; margin: 0 0 4px; font-weight: 600; font-size: 14px; }
+.setup-box .field input { width: 100%; box-sizing: border-box; min-width: 0 !important; }
+.setup-box #setup-places { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px !important; }
+.setup-box #setup-places:empty { display: none; }
+.setup-box .modal-actions button { background: var(--orange); color: #fff; border-color: var(--orange); font-weight: 600; }
+.by-pfb { font-weight: 500; font-size: .8em; color: #6b7680; }
+/* a select never spills over the next label */
+.info-field select { min-width: 0; max-width: 100%; }
+#send-modal .primary-send { background: var(--orange); color: #fff; border-color: var(--orange); font-weight: 600; }
+#send-modal .primary-send:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ─── Barcode scanning ─── */
+.scan-row { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; flex-wrap: wrap; }
+.scan-label { font-weight: 700; color: var(--orange); white-space: nowrap; }
+.scan-input { flex: 0 1 420px; min-width: 220px; padding: 7px 10px; border: 2px dashed var(--orange); border-radius: 6px;
+  font-size: 15px; background: #fff; }
+.scan-input:focus { outline: none; border-style: solid; box-shadow: 0 0 0 3px rgba(47, 93, 80, .15); }
+.scan-say { font-size: 14px; }
+.scan-say.ok { color: #2f5d50; }
+.scan-say.err { color: #b00020; font-weight: 600; }
+@keyframes scanHit { from { background: #cfe8dc; } to { background: transparent; } }
+tr.scan-hit td { animation: scanHit 1.2s ease-out; }
+tr.scan-done td { background: #e3f2ea !important; }
+.bc-chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid #c4ccd3; border-radius: 12px;
+  padding: 2px 8px; font-family: monospace; font-size: 13px; background: #fff; }
+.bc-chip small { color: #6b7680; font-family: inherit; }
+.bc-chip a { color: #b00020; text-decoration: none; font-weight: 700; }

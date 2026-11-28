@@ -3,7 +3,7 @@
 
 // Bumped with the backend. If the two disagree the browser is running files
 // from before an update, so it asks for a reload rather than misbehaving.
-const UI_VERSION = '5.1';
+const UI_VERSION = '1.0.0';
 
 async function checkVersion() {
   try {
@@ -20,13 +20,16 @@ async function checkVersion() {
 
 (async function boot() {
   await checkVersion();
+  showCertHint();
   if (!(await resumeSession())) {
     showScreen('screen-login');
+    if (await checkFirstRun()) return;
     document.getElementById('login-code').focus();
     return;
   }
   if (ME.fchg) { showScreen('screen-welcome'); openMyAccount(); return; }
   showScreen('screen-welcome');
+  checkBackupWarning();
   const companies = await checkCompaniesSetup();
   if (companies.length === 0 && can('TRD', 2)) openParameters();
 })();

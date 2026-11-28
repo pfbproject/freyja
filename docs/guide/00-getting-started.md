@@ -1,10 +1,17 @@
 # Getting started
 
-## Signing in
-The first time the software runs it creates an administrator **ADMIN** with a
-random password, shown in the window that started it and saved in
-`data/FIRST-ADMIN.txt`. Sign in, choose your own password (you must), and delete
-that file. After that, create your real people in **Parameters > Users**.
+## The first start
+Installed with `Freyja-Setup.exe`, Freyja opens on a **Welcome** page that asks
+for two things:
+
+1. **The administrator password**, for the user **ADMIN** (8 characters or more).
+2. **A second place for the backups**: a OneDrive, Google Drive or Dropbox folder,
+   a USB disk… (buttons offer the ones found on the computer). You can leave it
+   empty and set it later in Parameters > General, but do it: it is what saves the
+   business when a computer is stolen or breaks.
+
+That page only works on the computer where Freyja is installed. Then create your
+real people in **Parameters > Users**.
 
 Forgotten the only admin password? On the computer that holds the database, run
 `py admin_cli.py reset-admin <code>` from the `backend` folder.
@@ -23,7 +30,7 @@ Forgotten the only admin password? On the computer that holds the database, run
 ## Finding your way
 The menu on the left groups the screens: Parts, Purchase, Sales, Manufacturing,
 Stock, Reports, Parameters. Most lists search as you type, with `*` as a
-wildcard (`tube*`, `*CAT*`).
+wildcard (`tube*`, `*ACM*`).
 
 ## A demo to practise on
 Run `py demo.py` then open the database `data/demo.db` — a fictional company you

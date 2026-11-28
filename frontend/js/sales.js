@@ -54,7 +54,7 @@ function showSaleList() {
 async function loadSalesList() {
   const type = document.getElementById('sal-type').value;
   await ensureSalStatLabels(type);
-  document.getElementById('sal-badge').innerHTML = type === 'QO' ? 'Quotations' : 'Sales<br>Orders';
+  document.getElementById('sal-badge').innerHTML = type === 'QO' ? 'Quotations' : 'Sales orders';
   // Status filter follows the document type: a quote is never "partial".
   const sel = document.getElementById('sal-filter-stat');
   const keep = sel.value;
@@ -77,7 +77,7 @@ async function loadSalesList() {
       <td>${esc(o.dcrea ?? '')}</td>
       <td>${esc(o.dval ?? '')}</td>
       <td class="num">${o.nlines}</td>
-      <td class="num">${qtyFmt(o.total)}</td>
+      <td class="num">${money(o.total, o.cur)}</td>
       <td>${esc(o.src_num ?? '')}</td>
     </tr>`).join('') : `<tr><td colspan="9" class="empty-msg">Nothing here yet.</td></tr>`;
 }
@@ -137,7 +137,7 @@ function renderSale() {
   const prjOn = can('SAL', 2) && !['CANCELLED', 'REJECTED', 'EXPIRED'].includes(o.stat);
   const isQuote = o.type === 'QO';
   // The badge follows what is open, not what the list was filtered on.
-  document.getElementById('sal-badge').innerHTML = isQuote ? 'Quotation' : 'Sales<br>Order';
+  document.getElementById('sal-badge').innerHTML = isQuote ? 'Quotation' : 'Sales order';
   document.getElementById('sal-head').innerHTML =
     `<b style="font-size:20px;">${esc(o.num ?? o.id)}</b> &nbsp; ${salStat(o.type, o.stat)}<br>` +
     `${esc(o.trd_code ?? '')} — ${esc(o.trd_name ?? '')}` +
@@ -226,6 +226,7 @@ function renderSale() {
 
   // A live order takes new part lines (the right part after a wrong one came back).
   document.getElementById('sal-addline').style.display = editable || live ? '' : 'none';
+  document.getElementById('sal-scan').style.display = editable || live ? '' : 'none';
   const ps = document.getElementById('sl-prj'), keepPrj = ps.value;
   ps.innerHTML = prjOptions(keepPrj, o.trd_code);
   ps.value = keepPrj && [...ps.options].some(op => op.value === keepPrj) ? keepPrj : '';

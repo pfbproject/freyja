@@ -1,9 +1,13 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="freyja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Freyja</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2f5d50">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/design/freyja-192.png">
+<link rel="apple-touch-icon" href="/static/design/freyja-192.png">
 <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
@@ -11,7 +15,39 @@
 <!-- ===================== SIGN IN ===================== -->
 <div id="screen-login" class="screen active">
   <div class="app-header"><h1>Freyja</h1></div>
-  <div class="login-box">
+  <div class="login-box setup-box" id="setup-box" style="display:none;">
+    <h3>Welcome to Freyja <span class="by-pfb">by PFB</span></h3>
+    <div id="setup-here">
+      <p style="margin-top:0;">Two things before you start. You will sign in as <b>ADMIN</b>; create the other users
+        afterwards in Parameters &gt; Users.</p>
+      <div class="field-row">
+        <div class="field"><label>Administrator password</label>
+          <input id="setup-pwd" type="password" autocomplete="new-password" placeholder="at least 8 characters"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Type it again</label>
+          <input id="setup-pwd2" type="password" autocomplete="new-password"
+                 onkeydown="if(event.key==='Enter') doSetup()"></div>
+      </div>
+      <div class="field-row">
+        <div class="field" style="flex:1;"><label>Second backup in</label>
+          <input id="setup-dir2" type="text" placeholder="a OneDrive, Google Drive or Dropbox folder, a USB disk…"></div>
+      </div>
+      <div id="setup-places" style="margin:4px 0 8px;"></div>
+      <div class="hint">Freyja backs up its data on this computer every 6 hours. A second copy in a folder your cloud
+        app keeps in sync (or a USB disk) saves the business if this computer is stolen or breaks. You can change it
+        later in Parameters &gt; General.</div>
+      <div class="modal-actions" style="justify-content:flex-end;">
+        <button onclick="doSetup()">Start Freyja</button>
+      </div>
+    </div>
+    <div id="setup-elsewhere" style="display:none;">
+      <p>Freyja is installed but not set up yet. Finish the setup on the computer where Freyja is installed
+        (open Freyja there), then sign in here.</p>
+    </div>
+    <div id="setup-msg" class="msg"></div>
+  </div>
+  <div class="login-box" id="login-box">
     <h3>Sign in</h3>
     <div class="field-row">
       <div class="field"><label>User code</label>
@@ -28,7 +64,14 @@
     </div>
     <div id="login-msg" class="msg"></div>
   </div>
-  <p class="login-version">Freyja <span id="login-version-no">v3</span></p>
+  <p class="login-cert" id="login-cert" style="display:none;">
+    First time on this laptop, or the browser says the connection is not private?
+    <a href="/cert/install-freyja-certificate.cmd">Download the certificate installer</a> and
+    <a href="/cert/freyja-ca.cer">the certificate</a>, save both in the same folder, then double-click
+    <i>install-freyja-certificate</i> and answer Yes. Needed once per laptop.
+  </p>
+  <p class="login-version">Freyja <span id="login-version-no">v1</span><span id="install-app-link" style="display:none;">
+    · <a href="#" onclick="installAppHint(); return false;">Install as an app</a></span></p>
 </div>
 
 <!-- The module tree: always there once signed in, so moving between programs
@@ -39,6 +82,7 @@
 <div id="user-strip" style="display:none;">
   <span id="user-strip-name"></span>
   <span id="user-strip-where" class="user-strip-where"></span>
+  <button onclick="openRating()" title="Tell us what you think of Freyja">&#9733; Rate Freyja</button>
   <button onclick="openMyAccount()">My account</button>
   <button onclick="doLogout()">Sign out</button>
 </div>
@@ -56,6 +100,11 @@
       <button class="act-btn" onclick="loadDashboard()" title="Refresh">&#8635;</button>
     </div>
   </div>
+  <div id="no-backup-msg" class="no-company-msg" style="display:none; max-width:640px;">
+    &#9888; Backups only go to this computer's own disk. If it is stolen or breaks, the data is lost.
+    <a href="#" onclick="openParameters(); switchParamTab('general'); return false;">Choose a second place</a>
+    (OneDrive, Google Drive, Dropbox, a USB disk…).
+  </div>
   <div id="no-company-msg" class="no-company-msg" style="display:none;">
     No own company set up yet — head to Parameters to create one (tick the Own company role) before using the other screens.
   </div>
@@ -72,6 +121,11 @@
   <div class="badge">Parts</div>
 
   <div class="search-caption">&#128269; Find a part — type in any box and press Enter (use * as a wildcard)</div>
+<div class="scan-row">
+    <label class="scan-label" for="scan-parts">▥ Scan</label>
+    <input id="scan-parts" class="scan-input" autocomplete="off" spellcheck="false" placeholder="scan a part to open it"
+      onkeydown="if (event.key === 'Enter') { event.preventDefault(); scanGo(this, 'scanParts'); }">
+    <span class="scan-say" id="scan-parts-say"></span></div>
   <div class="field-row">
     <div class="field">
       <label>Part Number</label>
@@ -87,7 +141,7 @@
   <div class="field-row">
     <div class="field">
       <label>Brand</label>
-      <input id="hdr-brand" type="text" class="searchable" placeholder="e.g. CAT or *CAT*"
+      <input id="hdr-brand" type="text" class="searchable" placeholder="e.g. ACME or *ACM*"
              onkeydown="if(event.key==='Enter') searchFromHeader('brand')">
     </div>
     <div class="field">
@@ -188,6 +242,8 @@
         <div class="info-field"><label>VAT class</label><select id="info-vcls"></select></div>
         <div class="info-field"><label>Account family</label><select id="info-afam"
           title="Which accounts it posts to (Parameters > Finance). Empty = the default of its part type"></select></div>
+      </div>
+      <div class="info-row">
         <div class="info-field"><label>Part type</label>
           <select id="info-ptyp" onchange="onPartTypeChange()"></select>
           <select id="info-dsrc" title="Default source: what the reorder proposes first" style="display:none; margin-left:6px;">
@@ -220,6 +276,7 @@
         <div class="info-field"><label>Proposed price</label>
           <input id="info-price" type="text" readonly title="What a quotation would propose today, and why"></div>
       </div>
+      <div id="part-barcodes" style="margin-top:12px;"></div>
       <div class="totals-row" style="margin-top:14px;">
         <span>
           <button onclick="newPart()" style="cursor:pointer;">New part</button>
@@ -446,7 +503,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Stock<br>Reordering</div>
+  <div class="badge">Stock Reordering</div>
 
   <div class="field-row">
     <div class="field" style="max-width: 70%;">
@@ -457,7 +514,7 @@
   </div>
   <div class="field-row" style="justify-content: space-between;">
     <div class="field" style="flex: none;">
-      <label style="min-width: unset;">Use ABC code&nbsp;?</label>
+      <label style="min-width: unset;">Use the ABC code</label>
       <input id="reorder-abc-toggle" type="checkbox" style="width:22px; height:22px;" onchange="onAbcToggle()">
       <span id="reorder-abc-summary" class="hint" style="margin:0;"></span>
     </div>
@@ -630,7 +687,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Purchase<br>Orders</div>
+  <div class="badge">Purchase Orders</div>
 
   <div id="po-list-view">
     <div class="field-row">
@@ -755,6 +812,11 @@
     </div>
   </div>
 
+<div class="scan-row">
+    <label class="scan-label" for="scan-rcv">▥ Scan</label>
+    <input id="scan-rcv" class="scan-input" autocomplete="off" spellcheck="false" placeholder="scan each part as it comes out of the box (a BIN: label first sets the bin)"
+      onkeydown="if (event.key === 'Enter') { event.preventDefault(); scanGo(this, 'scanReceipt'); }">
+    <span class="scan-say" id="scan-rcv-say"></span></div>
   <div class="tab-panel" style="border-radius: 6px; min-height: 150px;">
     <table class="stock-table">
       <thead>
@@ -795,7 +857,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Stock<br>Movements</div>
+  <div class="badge">Stock Movements</div>
 
   <div class="field-row" style="gap:8px;">
     <button class="act-btn mv-type-btn primary" data-type="AI" onclick="setMoveType('AI')">Adjustment in</button>
@@ -881,7 +943,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">DDMRP<br>Buffers</div>
+  <div class="badge">DDMRP Buffers</div>
   <div class="tabs">
     <div class="tab-btn active" id="buf-tab-btn-plan" onclick="switchBufTab('plan')">Planning</div>
     <div class="tab-btn" id="buf-tab-btn-exec" onclick="switchBufTab('exec')">Execution alerts</div>
@@ -915,7 +977,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Bills of<br>materials</div>
+  <div class="badge">Bills of materials</div>
 
   <div class="search-caption">&#128269; Type a made part and press Enter — or search the parts that have a bill of materials (* = wildcard)</div>
   <div class="field-row">
@@ -1014,7 +1076,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Cost centres<br>&amp; labour</div>
+  <div class="badge">Cost centres &amp; labour</div>
   <div class="tabs">
     <div class="tab-btn active" id="ccn-tab-btn-ccn" onclick="switchCcnTab('ccn')">Cost centres</div>
     <div class="tab-btn" id="ccn-tab-btn-lab" onclick="switchCcnTab('lab')">Labour types</div>
@@ -1155,7 +1217,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Manufacturing<br>orders</div>
+  <div class="badge">Manufacturing orders</div>
   <div class="tabs">
     <div class="tab-btn active" id="mo-tab-btn-orders" onclick="switchMoTab('orders')">Orders</div>
     <div class="tab-btn" id="mo-tab-btn-costs" onclick="switchMoTab('costs')">Costs &amp; WIP</div>
@@ -1428,7 +1490,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Capacity<br>planning</div>
+  <div class="badge">Capacity planning</div>
   <div class="field-row" style="align-items:flex-end;">
     <div class="field"><label>From the week of</label><input id="cap-p-start" type="date" class="searchable" style="max-width:170px;" onchange="capLoad()"></div>
     <div class="field"><label>Weeks</label><select id="cap-p-weeks" class="searchable" style="max-width:110px;" onchange="capLoad()">
@@ -1496,7 +1558,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Stock<br>Counts</div>
+  <div class="badge">Stock Counts</div>
 
   <div class="field-row" style="gap:8px;">
     <button class="act-btn cnt-new" onclick="openNewCount('L')">+ Legal inventory</button>
@@ -1605,7 +1667,13 @@
           <option value="SKU">by part number</option></select></label>
       <button class="act-btn" onclick="printCount(false)">Print sheets</button>
       <button class="act-btn" onclick="printCount(true)">Print recount</button>
+      <button class="act-btn" onclick="printBinLabels()" title="Code 128 labels for the bins: scan them during counts and receipts">Bin labels</button>
     </div>
+<div class="scan-row">
+    <label class="scan-label" for="scan-cnt">▥ Scan</label>
+    <input id="scan-cnt" class="scan-input" autocomplete="off" spellcheck="false" placeholder="scan the BIN: label, then each part (one scan = one more)"
+      onkeydown="if (event.key === 'Enter') { event.preventDefault(); scanGo(this, 'scanCount'); }">
+    <span class="scan-say" id="scan-cnt-say"></span></div>
     <div class="tab-panel" style="border-radius:6px; min-height:80px;">
       <table class="stock-table" data-plain>
         <thead><tr><th>Sheet</th><th>#</th><th>Bin</th><th>Part</th><th>Description</th><th>Status</th><th>Unit</th>
@@ -2036,6 +2104,40 @@
     </div>
 
     <div id="param-tab-mail" class="tab-content">
+      <h3 style="margin-top:4px;">Sending</h3>
+      <div class="hint" style="margin-top:0;">Freyja sends the documents itself through your mail provider. Pick yours to fill
+        the server in, then the address and password of the mailbox that sends. With Gmail and Microsoft 365, use an
+        <b>app password</b> (your account's security settings), not your normal password.</div>
+      <div style="margin:6px 0 8px; display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="act-btn small" onclick="smtpPreset('smtp.gmail.com', 587, 'starttls')">Gmail</button>
+        <button class="act-btn small" onclick="smtpPreset('smtp.office365.com', 587, 'starttls')">Microsoft 365 / Outlook</button>
+        <button class="act-btn small" onclick="smtpPreset('ssl0.ovh.net', 465, 'ssl')">OVH</button>
+        <button class="act-btn small" onclick="smtpPreset('smtp.ionos.ie', 587, 'starttls')">IONOS</button>
+        <button class="act-btn small" onclick="smtpPreset('smtp.mail.yahoo.com', 465, 'ssl')">Yahoo</button>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Server</label><input id="smtp-host" type="text" placeholder="smtp.example.com"></div>
+        <div class="field" style="max-width:150px;"><label>Port</label><input id="smtp-port" type="number" value="587"></div>
+        <div class="field" style="max-width:240px;"><label>Security</label><select id="smtp-sec">
+          <option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option><option value="none">None (25)</option></select></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>User name</label><input id="smtp-user" type="text" autocomplete="off" placeholder="usually the address"></div>
+        <div class="field"><label>Password</label><input id="smtp-pwd" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Sender address</label><input id="smtp-from" type="text" placeholder="orders@yourcompany.ie"></div>
+        <div class="field"><label>Sender name</label><input id="smtp-fname" type="text" placeholder="Your company"></div>
+      </div>
+      <div class="field-row" style="align-items:center;">
+        <label style="display:flex; gap:8px; align-items:center;"><input id="smtp-bcc" type="checkbox" style="width:18px;height:18px;">
+          Send me a copy of every e-mail (so it is in the sender's mailbox too)</label>
+      </div>
+      <div class="totals-row"><span id="smtp-state" class="hint" style="margin:0;"></span>
+        <span><button class="act-btn" onclick="smtpTest()">Send a test</button>
+        <button class="act-btn primary" onclick="smtpSave()">Save</button></span></div>
+      <div id="smtp-msg" class="msg"></div>
+      <h3 style="margin-top:22px;">Texts</h3>
       <div class="field-row" style="align-items:center;">
         <div class="field"><label>Company</label><select id="mail-own" onchange="loadMailSettings()"></select></div>
         <div class="field"><label>Language</label><select id="mail-lang" onchange="loadMailSettings()"></select></div>
@@ -2335,6 +2437,22 @@
         it asks for a reload, so nobody works on a half-updated screen.
       </div>
 
+      <h3 style="margin-top:26px;">Backups</h3>
+      <div id="bak-status" class="hint" style="margin-bottom:8px;"></div>
+      <div class="field-row">
+        <div class="field" style="max-width:70%; flex:1;"><label>Second copy in</label>
+          <input id="bak-dir2" type="text" style="flex:1; min-width:320px;" placeholder="e.g. C:\Users\you\OneDrive"></div>
+        <button class="act-btn primary" id="bak-save" onclick="saveBackupFolder()">Save</button>
+        <button class="act-btn" id="bak-now" onclick="backupNow()">Back up now</button>
+      </div>
+      <div id="bak-places" style="margin:6px 0;"></div>
+      <div class="hint">Freyja copies its database every 6 hours and at each start into its own backup folder, on the
+        same disk. A stolen or broken computer takes those copies with it, so every copy also goes to this second
+        folder, in a sub-folder “Freyja backups”, together with the attached documents. Choose a folder that your
+        OneDrive, Google Drive, Dropbox, iCloud or Box keeps in sync, a USB disk or a network share: Freyja finds the
+        usual ones on this computer (buttons above). Nothing is signed in from Freyja — the cloud app does the upload.</div>
+      <div id="bak-msg" class="msg"></div>
+
       <h3 style="margin-top:26px;">Supplier coefficient</h3>
       <div class="field-row">
         <div class="field" style="max-width:60%;"><label>Based on the last</label>
@@ -2525,6 +2643,12 @@
         </thead>
         <tbody id="sal-lines-tbody"></tbody>
       </table>
+<div id="sal-scan"><div class="scan-row">
+    <label class="scan-label" for="scan-sal">▥ Scan</label>
+    <input id="scan-sal" class="scan-input" autocomplete="off" spellcheck="false" placeholder="scan a part: it is added to the order, one per scan"
+      onkeydown="if (event.key === 'Enter') { event.preventDefault(); scanGo(this, 'scanSale'); }">
+    <span class="scan-say" id="scan-sal-say"></span></div>
+</div>
       <div id="sal-addline" class="totals-row" style="justify-content:flex-start; gap:8px; align-items:center; flex-wrap: wrap;">
         <b>Add line:</b>
         <select id="sl-type" class="small-input" onchange="onSaleLineType()" title="Line type">
@@ -2607,6 +2731,11 @@
 
     <div id="pick-done-box" style="display:none; margin-top:20px;">
       <h3 id="pick-done-title" style="margin:0 0 6px;"></h3>
+<div class="scan-row">
+    <label class="scan-label" for="scan-pick">▥ Scan</label>
+    <input id="scan-pick" class="scan-input" autocomplete="off" spellcheck="false" placeholder="scan each part as you pick it — the first scan starts from zero"
+      onkeydown="if (event.key === 'Enter') { event.preventDefault(); scanGo(this, 'scanPick'); }">
+    <span class="scan-say" id="scan-pick-say"></span></div>
       <table class="stock-table" data-plain>
         <thead><tr><th style="width:10%;">Bin</th><th style="width:16%;">Ref</th><th>Description</th>
           <th class="num" style="width:12%;">To pick</th><th style="width:14%;">Picked</th></tr></thead>
@@ -2781,7 +2910,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Lost<br>sales</div>
+  <div class="badge">Lost sales</div>
   <div class="tab-panel" style="border-radius:6px;">
     <div class="tabs" style="margin-bottom:10px;">
       <div class="tab-btn active" id="lost-tab-btn-list" onclick="lostTab('list')">Lost sales</div>
@@ -2848,7 +2977,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Price<br>files</div>
+  <div class="badge">Price files</div>
   <div class="tab-panel" style="border-radius:6px;">
     <div class="field-row" style="align-items:flex-end;">
       <div class="field"><label>Supplier</label><input id="pf-sup" list="supplier-list" class="searchable" style="max-width:170px;"
@@ -2900,7 +3029,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Equipment<br>rentals</div>
+  <div class="badge">Equipment rentals</div>
   <div class="tab-panel" style="border-radius:6px;">
     <div id="rnt-listbox">
       <div class="field-row" style="align-items:flex-end;">
@@ -2981,7 +3110,7 @@
     <h1>Freyja</h1>
     <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
   </div>
-  <div class="badge">Customer<br>Invoices</div>
+  <div class="badge">Customer Invoices</div>
   <div class="tabs">
     <div class="tab-btn" id="cinv-tab-btn-todo" onclick="switchCinvTab('todo')">To invoice</div>
     <div class="tab-btn active" id="cinv-tab-btn-docs" onclick="switchCinvTab('docs')">Invoices</div>
@@ -3067,6 +3196,48 @@
 </div>
 
 <!-- ===================== MY ACCOUNT MODAL ===================== -->
+<div class="modal-overlay" id="send-modal">
+  <div class="modal-box" style="max-width:640px;">
+    <h3 id="send-title">E-mail</h3>
+    <div class="field-row"><div class="field" style="flex:1;"><label>To</label><input id="send-to" type="text" style="flex:1;"
+      placeholder="name@company.com — several: separate with commas"></div></div>
+    <div class="field-row"><div class="field" style="flex:1;"><label>Cc</label><input id="send-cc" type="text" style="flex:1;"></div></div>
+    <div class="field-row"><div class="field" style="flex:1;"><label>Subject</label><input id="send-subj" type="text" style="flex:1;"></div></div>
+    <textarea id="send-body" rows="9" style="width:100%; box-sizing:border-box; font: inherit;"></textarea>
+    <div class="hint" id="send-att"></div>
+    <div class="modal-actions">
+      <button onclick="closeSend()">Close</button>
+      <button onclick="sendDraftInstead()" title="Download the e-mail as a draft for your mail program">Draft for my mail program</button>
+      <button onclick="sendNow()" id="send-btn" class="primary-send">Send</button>
+    </div>
+    <div id="send-msg" class="msg"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="rating-modal">
+  <div class="modal-box" style="max-width:460px;">
+    <h3>Rate Freyja</h3>
+    <div class="rate-stars" id="rate-stars">
+      <button data-n="1">&#9733;</button><button data-n="2">&#9733;</button><button data-n="3">&#9733;</button><button data-n="4">&#9733;</button><button data-n="5">&#9733;</button>
+    </div>
+    <div class="field-row">
+      <div class="field" style="flex:1;"><label>What should we improve or add?</label>
+        <textarea id="rate-comment" rows="4" maxlength="2000" style="width:100%;"></textarea></div>
+    </div>
+    <div class="field-row">
+      <div class="field" style="flex:1;"><label>Your e-mail, if you want an answer (optional)</label>
+        <input id="rate-mail" type="text" maxlength="120"></div>
+    </div>
+    <div class="hint">Sent to PFB Project, who build Freyja: the stars, your comment, the e-mail if you give one, and the
+      version number. Nothing from your data. Every rating is read and steers the next versions.</div>
+    <div class="modal-actions">
+      <button onclick="closeRating()">Close</button>
+      <button onclick="sendRating()" id="rate-send">Send</button>
+    </div>
+    <div id="rate-msg" class="msg"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="my-account-modal">
   <div class="modal-box">
     <h3>My account</h3>
@@ -3302,6 +3473,11 @@
 <script src="/static/js/finance.js"></script>
 <script src="/static/js/sop.js"></script>
 <script src="/static/js/trace.js"></script>
+<script src="/static/js/backups.js"></script>
+<script src="/static/js/firstrun.js"></script>
+<script src="/static/js/rating.js"></script>
+<script src="/static/js/freyja.js"></script>
+<script src="/static/js/scan.js"></script>
 <script src="/static/js/app.js"></script>
 </body>
 </html>

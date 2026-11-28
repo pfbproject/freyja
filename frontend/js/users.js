@@ -3,7 +3,8 @@
 // ═════════════════════════════ Themes ═════════════════════════════
 // Each theme only overrides the CSS variables the whole app is built on.
 const THEMES = {
-  '': 'Default (warm)',
+  '': 'Freyja (default)',
+  warm: 'Warm (classic)',
   blue: 'Blue',
   green: 'Green',
   grey: 'Grey',
@@ -11,7 +12,8 @@ const THEMES = {
 };
 
 function applyTheme(name) {
-  document.documentElement.setAttribute('data-theme', name || '');
+  // '' = the default theme, Freyja; "warm" is the original look (no overrides)
+  document.documentElement.setAttribute('data-theme', name || 'freyja');
 }
 
 // ═════════════════════════════ Signing in ═════════════════════════════
@@ -21,6 +23,7 @@ function signOutLocal() {
   TOKEN = null;
   localStorage.removeItem('sm-token');
   applyTheme('');
+  if (typeof freyjaStop === 'function') freyjaStop();
   document.getElementById('user-strip').style.display = 'none';
   showNav(false);
   showScreen('screen-login');
@@ -44,6 +47,8 @@ function adoptUser(u) {
     `${u.name || ''} ${u.surn || ''}`.trim() + (u.prf_name ? ` — ${u.prf_name}` : '');
   document.getElementById('user-strip-where').textContent = where;
   applyPermissionsToScreen();
+  // Freyja the helper, once the person can work (not while a new password is owed)
+  if (typeof freyjaStart === 'function' && !u.fchg) freyjaStart();
 }
 
 async function doLogin() {
@@ -59,6 +64,7 @@ async function doLogin() {
     // The app opens either way: a forced password change sits on top of it, so
     // closing the box leaves the person on the welcome screen, not signed out.
     showScreen('screen-welcome');
+    if (typeof checkBackupWarning === 'function') checkBackupWarning();
     if (u.fchg) {
       openMyAccount();
       setMsg('acct-msg', 'Choose your own password before you start.', 'warn');
@@ -163,6 +169,7 @@ async function saveMyPassword() {
     // Until the password was changed the app answered nothing, so the welcome
     // screen came up greyed out. Let it look at the data again now.
     if (wasForced) await checkCompaniesSetup();
+    if (wasForced && typeof freyjaStart === 'function') freyjaStart();
     document.getElementById('acct-old').value = '';
     document.getElementById('acct-new').value = '';
     document.getElementById('acct-new2').value = '';

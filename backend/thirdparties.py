@@ -162,7 +162,7 @@ def resolve_supplier(conn, sku: str, loc_id=None):
       1. a supplier set on the part itself — someone decided it for this part
       2. else the brand's default supplier (on the brand code)
     Returns the row with 'source' saying where the answer came from, so the
-    screen can show 'from brand CAT' rather than a supplier out of nowhere."""
+    screen can show 'from brand ACME' rather than a supplier out of nowhere."""
     r = conn.execute(
         "SELECT t.id, t.code, t.name FROM psu p JOIN trd t ON t.id = p.trd "
         "WHERE p.sku = ? AND t.fact = 1 ORDER BY p.fdef DESC, p.id LIMIT 1", (sku,)).fetchone()

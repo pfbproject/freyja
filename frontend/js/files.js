@@ -36,15 +36,50 @@ async function renderFiles(elId, area, key, pdf) {
       <td class="nowrap">${esc(utcLocal(f.dcre))}${f.usr_code ? ' · ' + esc(f.usr_code) : ''}</td>
       <td>${esc(f.note ?? '')}</td>
       <td class="nowrap"><button class="act-btn small" onclick="openFile(${f.id}, 1)">Download</button>
-        ${f.kind === 'DOC' && f.dtyp !== 'EI' ? `<button class="act-btn small" title="Download an email draft with this PDF attached and open it in your mail program" onclick="emailFile(${f.id})">Email</button>` : ''}
+        ${f.kind === 'DOC' && f.dtyp !== 'EI' ? `<button class="act-btn small" title="E-mail this PDF" onclick="emailFile(${f.id})">Email</button>` : ''}
         ${del ? `<button class="act-btn small" onclick="if (armed(this)) deleteFile('${elId}', ${f.id})">Delete</button>` : ''}</td>
     </tr>`).join('') || '<tr><td colspan="6" class="empty-msg">Nothing filed yet.</td></tr>') +
     `</tbody></table><div class="msg" id="${elId}-msg"></div>`;
   el._pdf = pdf;
 }
 
-function emailFile(id) {
-  window.open(`${API}/files/${id}/eml?token=${encodeURIComponent(TOKEN || '')}`, '_blank');
+// E-mail a document: Freyja sends it (Parameters > Email > Sending), or hands over a
+// draft for the mail program when sending is not set up.
+let SEND_ID = null;
+async function emailFile(id) {
+  SEND_ID = id;
+  let m;
+  try { m = await api(`/mail/doc/${id}`); } catch (e) { alert(e.message); return; }
+  document.getElementById('send-title').textContent = `E-mail ${m.num || ''}`;
+  document.getElementById('send-to').value = m.to || '';
+  document.getElementById('send-cc').value = '';
+  document.getElementById('send-subj').value = m.subject || '';
+  document.getElementById('send-body').value = m.body || '';
+  document.getElementById('send-att').innerHTML = `📎 ${esc(m.file)}` +
+    (m.ready ? ` · from <b>${esc(m.sender)}</b>${m.bcc ? ' (a copy comes back to it)' : ''}` : '') +
+    (m.last ? `<br>Last sent ${esc(utcLocal(m.last.dsnt))} to ${esc(m.last.rcpt)}${m.last.err ? ' — <b>failed</b>' : ''}` : '');
+  const btn = document.getElementById('send-btn');
+  btn.disabled = !m.ready;
+  btn.title = m.ready ? '' : 'Set up sending first: Parameters > Email > Sending';
+  setMsg('send-msg', m.ready ? '' : 'Sending is not set up yet (Parameters &gt; Email &gt; Sending) — you can still take the draft for your mail program.', m.ready ? '' : 'warn');
+  document.getElementById('send-modal').classList.add('active');
+  document.getElementById(m.to ? 'send-subj' : 'send-to').focus();
+}
+function closeSend() { document.getElementById('send-modal').classList.remove('active'); }
+function sendDraftInstead() {
+  window.open(`${API}/files/${SEND_ID}/eml?token=${encodeURIComponent(TOKEN || '')}`, '_blank');
+}
+async function sendNow() {
+  const v = id => document.getElementById(id).value;
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+  setMsg('send-msg', 'Sending…');
+  try {
+    const r = await api(`/mail/doc/${SEND_ID}/send`, 'POST', { to: v('send-to'), cc: v('send-cc'), subject: v('send-subj'), body: v('send-body') });
+    setMsg('send-msg', `Sent to ${esc(r.to.join(', '))}. 🐾`, 'ok');
+    setTimeout(closeSend, 1500);
+  } catch (e) { setMsg('send-msg', esc(e.message), 'err'); }
+  btn.disabled = false;
 }
 
 function openFile(id, download) {

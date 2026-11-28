@@ -511,7 +511,8 @@ def list_pos(stat: Optional[str] = None, supplier: Optional[str] = None, open_on
     try:
         sql = """SELECT h.id, h.num, h.stat, h.cur, h.dcrea, h.dsent, s.code AS supplier, s.name AS supplier_name,
                         o.name AS own_name,
-                        COUNT(v.id) AS nlines, COALESCE(SUM(v.qty_open), 0) AS qty_open,
+                        COUNT(v.id) + (SELECT COUNT(*) FROM orl f WHERE f.orh = h.id AND f.ltyp = 'F') AS nlines,
+                        COALESCE(SUM(v.qty_open), 0) AS qty_open,
                         ROUND(COALESCE(SUM(CASE WHEN v.fshrt = 1 THEN v.qty_rcv ELSE v.qty END
                                            * COALESCE(v.price, 0)), 0), 2) AS goods,
                         ROUND(COALESCE(SUM(CASE WHEN v.fshrt = 1 THEN v.qty_rcv ELSE v.qty END

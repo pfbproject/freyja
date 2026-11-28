@@ -1,8 +1,9 @@
-# Freyja — runtime dependencies
+# Freyja — runtime dependencies (the Windows installer bundles these)
 # Install:  pip install -r requirements.txt   (add --break-system-packages on some Linux)
 fastapi>=0.110
 uvicorn>=0.27
 pydantic>=2.6
+cryptography>=42        # HTTPS certificate for "Server for my team"
 
 # Tests only (optional):  pip install pytest httpx
 #   pytest>=8.0

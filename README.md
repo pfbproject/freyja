@@ -43,7 +43,7 @@ clone it, run one command, open a browser.
 
 ## Status — what is not built yet
 
-Checked against the code (not the notes) in November 2026. 139 automated tests pass.
+Checked against the code (not the notes) in November 2026. 148 automated tests pass.
 
 **Needed before customers use it in Belgium or France**
 - **Structured e-invoices.** Invoices are PDFs only. Peppol IDs and French
@@ -57,35 +57,74 @@ Checked against the code (not the notes) in November 2026. 139 automated tests p
   certificate). Not built.
 
 **Needed before running it on a network**
-- **HTTPS / installation.** The app serves plain HTTP. On a network it needs
-  a reverse proxy with a certificate, and a Windows service (or equivalent)
-  so it starts with the server.
 - **Volume test.** SQLite runs in WAL mode with a 15 s wait on locks; it has
-  not been tested with several people posting at the same time on a large
-  database.
+  not been tested yet with several people posting at the same time on a large
+  database (planned for the first week of December 2026).
 - **Webshop access.** The API only accepts a signed-in user's token: there are
   no API keys for a shop or other system yet.
 
 **Functional gaps (on the to-do list)**
-- Barcodes and scanning · wave picking · shop-floor screen
-- SMTP sending (e-mails are `.eml` drafts today)
+- Wave picking · shop-floor screen · scanning from a phone camera
 - Pro-forma invoices and down payments · EU OSS VAT
 - Warranty claims against a manufacturer
 - Quality (inspection, non-conformities) · maintenance · forecasting ·
   manufacturing KPIs
-- DDMRP rules 61 / 62 (Poisson variants) — listed in the rules but not
-  calculated; parts on them are left out of reordering
 - Screens are in English only (printed documents and e-mails already follow
   the recipient's language)
 
-## Requirements
+## Install it (Windows)
 
-- Python 3.11+ (developed on 3.13)
-- About 50 MB of disk. That's it — the database is a single file.
+Download **`Freyja-Setup-1.0.0.exe`** from the
+[Releases](https://github.com/pfbproject/freyja/releases) page and run it. Nothing
+else is needed: Python and everything Freyja uses come inside the installer.
+
+> Windows may show **"Windows protected your PC — unknown publisher"** the first
+> time: the 1.0 installer is not signed yet. Click **More info → Run anyway**.
+
+The installer asks one question:
+
+- **Just this computer** (recommended for one person) — Freyja runs on this PC
+  only and opens from the desktop icon in its own window. It starts quietly when
+  you log in to Windows. Nothing is shared on the network.
+- **Server for my team** — this computer stays on and the other laptops use
+  Freyja through the network at `https://<computer name>:8443`. Freyja starts
+  with Windows (before anybody logs in), makes its own HTTPS certificate and
+  opens the Windows firewall for the office network.
+
+The first time Freyja opens, it asks for the **administrator password** (user
+**ADMIN**) and a **second place for the backups** (see Backups). Your data lives
+in `C:\ProgramData\Freyja\data` and is never removed by an update or an uninstall.
+To update, run the newer installer: it keeps your choice and your data.
+
+### The laptops in "Server for my team"
+
+Each laptop opens `https://<server name>:8443` in Edge or Chrome. The first time,
+the browser warns that the connection is not private, because the certificate
+was made by your own server rather than bought. Once per laptop:
+
+1. On the sign-in page, download the **certificate installer** and **the
+   certificate** (or copy both from the server: Start menu → Freyja →
+   *Certificate for the laptops*), into the same folder.
+2. Double-click `install-freyja-certificate` and answer **Yes**. No
+   administrator rights needed.
+3. Restart the browser. The warning is gone for good, and the connection is
+   encrypted.
+
+A company with its own domain and certificate can use it instead: add
+`cert_file = …` and `key_file = …` to `freyja.ini` in the program folder.
+
+Edge and Chrome also offer **Install as an app** (the icon in the address bar,
+or the link under the sign-in box), so Freyja gets its own window and icon on
+each laptop.
+
+## Run it from the source (developers, any system)
+
+- Python 3.11+ (developed on 3.13), about 50 MB of disk.
 - A Chromium-based browser (Edge/Chrome/Chromium) is used, if present, to turn
   printed documents into stored PDFs. Without one, the HTML is stored instead.
 
-## Run it
+On Windows, double-click **`start.bat`**: it creates a Python environment the
+first time and opens Freyja. Or by hand:
 
 ```bash
 pip install -r requirements.txt
@@ -95,10 +134,17 @@ python -m uvicorn main:app --reload      # on Windows: py -m uvicorn main:app --
 
 Open <http://localhost:8000>.
 
-The first time, Freyja creates an administrator **ADMIN** with a random password.
-It is printed in the window that started the app and written to
-`data/FIRST-ADMIN.txt`. Sign in with it, choose your own password (you must),
-then delete that file. Create your real users from Parameters > Users.
+The first time, Freyja asks for the administrator password on the sign-in page
+(only from the computer it runs on). The random first password is also written to
+`data/FIRST-ADMIN.txt` and printed in the window that started the app; that file
+disappears once the setup is done.
+
+`launcher.py` is what the installer uses: `py launcher.py open` (start and open
+the window), `serve` (keep it running), `stop`, `cert`, `info`. Settings come
+from `freyja.ini` next to it; without one it runs like the commands above.
+
+To build the installer yourself: `installer\build-installer.cmd` (Windows; it
+downloads Python and Inno Setup the first time).
 
 ### A demo to try first
 
@@ -143,11 +189,20 @@ Restarting the app clears it.
 
 ## Backups
 
-On startup and every 6 hours the app copies the database into the `backup`
-folder next to it (`data/backup/` by default) and keeps the 20 most recent
-copies of that database. They sit on the same disk as the database,
-so also copy that folder somewhere else (another machine, a NAS, the cloud) —
-a dead disk takes the backups with it.
+On startup and every 6 hours Freyja copies the database into the `backup`
+folder next to it and keeps the 20 most recent copies. Those sit on the same
+disk, so a stolen or broken computer takes them too. Set a **second place** in
+**Parameters > General > Backups** (or on the first-start screen): every copy then
+also goes there, into a sub-folder `Freyja backups`, with the attached documents.
+
+Choose a folder that **OneDrive, Google Drive, Dropbox, iCloud Drive or Box**
+keeps in sync. Freyja finds the usual ones on the computer and offers them as
+buttons. A USB disk or a network share works too. Freyja signs in to nothing:
+the cloud app on the computer does the upload. Until a second place is set, the
+welcome screen warns the people who can change settings.
+
+To restore: stop Freyja, copy a backup over `stock.db` in the data folder,
+start Freyja again.
 
 ## Tests
 

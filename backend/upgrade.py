@@ -595,7 +595,7 @@ def _bootstrap_currencies(conn):
 
 def _bootstrap_brands(conn):
     """Brand used to be free text on the part. Turn whatever is in there into
-    real codes once, so 'CAT', 'Cat' and 'caterpillar' can never again be three
+    real codes once, so 'ACME', 'Acme' and 'acme ltd' can never again be three
     brands with three different suppliers."""
     if conn.execute("SELECT COUNT(*) FROM cod WHERE dom = 'par.brd'").fetchone()[0]:
         return

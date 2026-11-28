@@ -26,3 +26,9 @@ issue/receipt.
 ## Prices on a part
 The Suppliers tab shows every price, purchase and sales, with dates and history.
 A new price closes the previous one the day before, so nothing is lost.
+
+## Scanning
+Every screen where parts are handled has a **Scan** box: goods receipt (one scan = one
+more received), picking (the first scan starts from zero, a line turns green when
+complete, a wrong part beeps and is refused), stock counts (scan the bin label, then
+each part) and the sales counter (one scan = one more on the order).

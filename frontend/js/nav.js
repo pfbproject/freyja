@@ -116,7 +116,8 @@ function renderNav() {
   const el = document.getElementById('nav-tree');
   if (!el) return;
   NAV_LEAVES = [];
-  let html = '';
+  let html = `<div class="nav-brand" onclick="showScreen('screen-welcome')" title="Home">
+    <img src="/static/design/freyja-64.png" alt="">Freyja</div>`;
   const open = navOpenSet();
   for (const group of NAV) {
     if (!group.children) {

@@ -198,7 +198,7 @@ async function loadMoveList() {
       <td><b>${esc(m.num ?? m.id)}</b></td><td>${esc(m.ddoc)}</td><td>${esc(m.type_name ?? m.type)}</td>
       <td>${esc(m.loc_full)} — ${esc(m.loc_name)}${m.dest_full ? ' → ' + esc(m.dest_full) : ''}</td>
       <td>${esc(m.type === 'RS' ? m.trd_name : (m.note ?? ''))}</td>
-      <td class="num">${m.nlines}</td><td class="num">${esc(m.cur ?? '')} ${num(m.total, 2)}</td>
+      <td class="num">${m.nlines}</td><td class="num">${money(m.total, esc(m.cur ?? ''))}</td>
     </tr>`).join('') : '<tr><td colspan="7" class="empty-msg">No movement yet.</td></tr>';
 }
 

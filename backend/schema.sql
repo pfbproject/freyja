@@ -217,6 +217,29 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_psu_default ON psu(sku) WHERE fdef = 1;
 
 -- tval (total value) is NOT stored — qty * val at query time.
 -- Dead-stock age is measured from dti (falls back to dto if dti never set).
+-- Barcodes of a part other than its own part number: the manufacturer's EAN / UPC,
+-- a supplier's code… A scan finds the part by its part number, one of these, or sku2.
+-- Every document e-mailed from Freyja (mail.py): to whom, when, by whom, and the
+-- server's refusal when it failed.
+CREATE TABLE IF NOT EXISTS mls (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    att     INTEGER,                               -- the stored document (att.id)
+    num     TEXT,
+    dtyp    TEXT,
+    rcpt    TEXT NOT NULL,
+    subj    TEXT,
+    usr     TEXT,
+    dsnt    TEXT NOT NULL DEFAULT (datetime('now')),
+    err     TEXT                                   -- empty = sent
+);
+
+CREATE TABLE IF NOT EXISTS pbc (
+    code    TEXT PRIMARY KEY,                      -- exactly as the scanner reads it
+    sku     TEXT NOT NULL REFERENCES par(sku) ON UPDATE CASCADE ON DELETE CASCADE,
+    kind    TEXT NOT NULL DEFAULT 'EAN',           -- EAN, UPC, MFR (manufacturer), SUP (supplier), OWN
+    dcre    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS stk (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     sku     TEXT NOT NULL REFERENCES par(sku),

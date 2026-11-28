@@ -21,6 +21,8 @@ startup.
 """
 import hashlib
 import secrets
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
@@ -426,6 +428,31 @@ ROUTE_PERMS = {
     ("POST", "/api/auth/password"): ("*", 0),
     ("PATCH", "/api/auth/me"): ("*", 0),
     ("GET", "/api/version"): (None, 0),
+    # first start of a new install (only from the server itself, see firstrun.py)
+    ("GET", "/api/setup/state"): (None, 0),
+    ("POST", "/api/setup"): (None, 0),
+    ("GET", "/api/setup/places"): (None, 0),
+    ("GET", "/api/firststeps"): ("*", 0),
+    # barcodes: scanning and labels
+    ("GET", "/api/scan"): ("PAR", 1),
+    ("GET", "/api/parts/{sku}/barcodes"): ("PAR", 1),
+    ("POST", "/api/parts/{sku}/barcodes"): ("PAR", 2),
+    ("DELETE", "/api/parts/{sku}/barcodes/{code}"): ("PAR", 2),
+    ("GET", "/print/labels/parts"): ("PAR", 1),
+    ("GET", "/print/labels/bins"): ("PAR", 1),
+    ("GET", "/api/labels/bins"): ("PAR", 1),
+    # e-mail sending (SMTP)
+    ("GET", "/api/mail/settings"): ("SET", 1),
+    ("PUT", "/api/mail/settings"): ("SET", 3),
+    ("POST", "/api/mail/test"): ("SET", 3),
+    ("GET", "/api/mail/log"): ("SET", 1),
+    ("GET", "/api/mail/doc/{att_id}"): ("*", 0),
+    ("POST", "/api/mail/doc/{att_id}/send"): ("*", 0),
+    # backups (Parameters > General)
+    ("GET", "/api/backup/status"): ("SET", 1),
+    ("GET", "/api/backup/places"): ("SET", 2),
+    ("PUT", "/api/backup/settings"): ("SET", 2),
+    ("POST", "/api/backup/now"): ("SET", 2),
 }
 
 
@@ -654,15 +681,68 @@ class LoginIn(BaseModel):
     password: str
 
 
+# ─── Sign-in brake ───
+# After LOCK_FAILS wrong passwords for one user code (or LOCK_FAILS_ADDR on any
+# codes) from the same computer within LOCK_MINUTES, sign-in from there is
+# refused for LOCK_MINUTES. Kept in memory: restarting the app clears it.
+LOCK_FAILS = 5
+LOCK_FAILS_ADDR = 20
+LOCK_MINUTES = 15
+_fails = {}            # key -> list of failure times (monotonic seconds)
+_fails_lock = threading.Lock()
+
+
+def reset_throttle():
+    with _fails_lock:
+        _fails.clear()
+
+
+def _recent(key, now_s):
+    lst = [t for t in _fails.get(key, []) if now_s - t < LOCK_MINUTES * 60]
+    if lst:
+        _fails[key] = lst
+    else:
+        _fails.pop(key, None)
+    return lst
+
+
+def _check_brake(addr, code):
+    now_s = time.monotonic()
+    with _fails_lock:
+        for key, limit in (((addr, code), LOCK_FAILS), ((addr, None), LOCK_FAILS_ADDR)):
+            lst = _recent(key, now_s)
+            if len(lst) >= limit:
+                wait = int(LOCK_MINUTES * 60 - (now_s - lst[0])) + 1
+                raise HTTPException(429, f"Too many wrong passwords — try again in {max(1, wait // 60)} min",
+                                    headers={"Retry-After": str(max(1, wait))})
+
+
+def _note_fail(addr, code):
+    now_s = time.monotonic()
+    with _fails_lock:
+        _fails.setdefault((addr, code), []).append(now_s)
+        _fails.setdefault((addr, None), []).append(now_s)
+
+
+def _note_success(addr, code):
+    with _fails_lock:
+        _fails.pop((addr, code), None)
+
+
 @router.post("/api/auth/login")
 def login(body: LoginIn, request: Request):
+    addr = request.client.host if request.client else "?"
+    code_key = body.code.strip().upper()
+    _check_brake(addr, code_key)
     conn = conn_()
     try:
         u = conn.execute("SELECT id, code, pwd, fact, fprf FROM usr WHERE code = ? COLLATE NOCASE",
                          (body.code.strip(),)).fetchone()
         # Same answer whether the code is unknown or the password is wrong.
         if not u or u["fprf"] or not check_password(body.password, u["pwd"]):
+            _note_fail(addr, code_key)
             raise HTTPException(401, "Wrong user code or password")
+        _note_success(addr, code_key)
         if not u["fact"]:
             raise HTTPException(403, "This account is inactive — ask an administrator")
         token = secrets.token_urlsafe(32)

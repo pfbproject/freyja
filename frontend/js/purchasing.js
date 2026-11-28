@@ -58,7 +58,7 @@ async function loadPOList() {
       <td>${esc(utcLocal(h.dsent))}</td>
       <td class="num">${h.nlines}</td>
       <td class="num">${qtyFmt(h.qty_open)}</td>
-      <td class="num">${esc(h.cur ?? '')} ${num(h.total, 2)}</td>
+      <td class="num">${money(h.total, esc(h.cur ?? ''))}</td>
       <td class="nowrap">${h.fover ? '<span class="flag flag-over">overdue</span>' : ''}${h.flate ? '<span class="flag flag-late">late</span>' : ''}${h.nhold ? `<span class="flag flag-hold">${h.nhold} on hold</span>` : ''}${h.fmin ? '<span class="flag flag-min">below min</span>' : ''}${h.fovr ? '<span class="flag flag-min">min overridden</span>' : ''}</td>
     </tr>`).join('');
 }

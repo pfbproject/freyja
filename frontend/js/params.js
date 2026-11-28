@@ -29,7 +29,7 @@ function switchParamTab(name) {
   if (name === 'ddmrp') loadDdmrpTab();
   if (name === 'users') { loadUsersTab(); loadSessions(); }
   if (name === 'codes') loadCodeDomains();
-  if (name === 'general') { loadCurrencies(); loadSequences(); loadSettings(); }
+  if (name === 'general') { loadCurrencies(); loadSequences(); loadSettings(); loadBackupTab(); }
   document.getElementById('param-tab-btn-docs').classList.toggle('active', name === 'docs');
   document.getElementById('param-tab-docs').classList.toggle('active', name === 'docs');
   if (name === 'docs') loadDocTab();

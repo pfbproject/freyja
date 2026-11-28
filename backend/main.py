@@ -32,8 +32,11 @@ if _origins:
 
 
 # Backup first, so the copy is the database exactly as it was before any upgrade.
-backup_db("startup")
+_startup_copy = backup_db("startup")
 upgrade.run()
+
+import backups  # noqa: E402  (needs the upgraded cfg table to read the second folder)
+backups.copy_to_second(_startup_copy)
 
 
 @app.on_event("startup")
@@ -42,7 +45,7 @@ async def _periodic_backup():
     async def loop():
         while True:
             await asyncio.sleep(BACKUP_HOURS * 3600)
-            backup_db("auto")
+            await asyncio.to_thread(backups.backup_both, "auto")
 
     asyncio.create_task(loop())
 
@@ -106,13 +109,16 @@ import alternatives  # noqa: E402
 import lostsales  # noqa: E402
 import emergency  # noqa: E402
 import pricefile  # noqa: E402
+import firstrun  # noqa: E402
+import barcodes  # noqa: E402
+import mail  # noqa: E402
 
 for _module in (purchasing, stock_moves, invoicing, sales, auth, pricing, printing, billing, counts):
     _module.init(get_conn)
 for _module in (purchasing, stock_moves, invoicing, sales, auth, pricing, printing, billing,
                 codebook, parts, reorder, settings, thirdparties, credit, dashboard, counts, changelog, reports, importer, picking, replacements,
                 files, ddmrp, manufacturing, mo, capacity, mrp, sop, tracking, lists, projects, rental, departments, finance, erpnext, merge,
-                alternatives, lostsales, emergency, pricefile):
+                alternatives, lostsales, emergency, pricefile, backups, firstrun, barcodes, mail):
     app.include_router(_module.router)
 
 @app.middleware("http")
@@ -143,6 +149,39 @@ class _RevalidatedStatic(StaticFiles):
 
 
 app.mount("/static", _RevalidatedStatic(directory=FRONTEND_DIR), name="static")
+
+
+# "Install as an app": Edge and Chrome offer to install Freyja as a program with
+# its own window and icon when the page has a manifest and a service worker.
+# The worker caches nothing (an ERP must always show live data): it only exists
+# so the browser offers the install.
+MANIFEST = {
+    "name": "Freyja", "short_name": "Freyja", "description": "Freyja — a light, hands-on ERP",
+    "start_url": "/", "scope": "/", "display": "standalone",
+    "background_color": "#ffffff", "theme_color": "#2f5d50",
+    "icons": [
+        {"src": "/static/design/freyja-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "/static/design/freyja-512.png", "sizes": "512x512", "type": "image/png"},
+        {"src": "/static/design/freyja-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ],
+}
+SERVICE_WORKER = """// Freyja: no offline cache on purpose, every screen shows live data.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', () => {});
+"""
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    from fastapi.responses import JSONResponse
+    return JSONResponse(MANIFEST, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    from fastapi.responses import Response
+    return Response(SERVICE_WORKER, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")

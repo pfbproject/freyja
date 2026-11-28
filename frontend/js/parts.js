@@ -121,6 +121,7 @@ async function selectPart(sku) {
   document.getElementById('tab-btn-lot').style.display = part.trk ? '' : 'none';
   document.getElementById('info-lprc').value = part.lprc ?? '';
   setPartMode(`Editing ${part.sku}`, 'edit');
+  if (typeof loadPartBarcodes === 'function') loadPartBarcodes(part.sku);
   document.getElementById('info-2sk').value = part.sku2 ?? '';
   document.getElementById('info-lvl').value = part.level ?? '';
   document.getElementById('info-ctg').value = part.category ?? '';
@@ -416,7 +417,7 @@ async function loadPartPrices(sku) {
   let rows = [];
   try { rows = await api(`/parts/${enc(sku)}/prices`); } catch (e) { rows = []; }
   if (sku !== currentSku) return;
-  const d = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-IE') : '';
+  const d = s => fmtDate(s);
   body.innerHTML = rows.map(r => `<tr style="${r.current ? '' : 'opacity:.6;'}">
       <td>${r.side === 'P' ? 'Purchase' : 'Sales'}</td>
       <td>${r.trd_code ? esc(r.trd_code) + ' — ' + esc(r.trd_name || '') : (r.side === 'S' ? '<i>list price, every customer</i>' : '')}</td>
@@ -869,6 +870,7 @@ function openPartPicture() {
 
 async function newPart() {
   currentSku = null;
+  if (typeof loadPartBarcodes === 'function') loadPartBarcodes(null);
   showPartPicture(null);
   loadReplacements(null);
   loadAlternatives(null);

@@ -155,7 +155,7 @@ def dashboard(request: Request, loc_id: Optional[int] = None):
                                note=f"{sum(v['overdue'] for _, v in over):,.2f} overdue" if over else None))
             flagged = [r for r in names.values() if r["cst"] in ("O", "R")]
             flagged.sort(key=lambda r: r["cst"] != "R")
-            tiles.append(_tile("flagged", "Money", "Customers on orange / red", len(flagged),
+            tiles.append(_tile("flagged", "Money", "Customers on watch or blocked", len(flagged),
                                [{"label": r["code"], "sub": f"{r['name']}" + (f" · {r['cstr']}" if r["cstr"] else ""),
                                  "cst": r["cst"], "open": ["receivables", None]} for r in flagged],
                                ["screen", "receivables"], "bad" if any(r["cst"] == "R" for r in flagged) else "warn"))

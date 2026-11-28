@@ -28,7 +28,7 @@ def build(force: bool):
     INSERT INTO par (sku, name, ctg, brd, des, sku2, uni, lvl) VALUES
       ('T1215', 'Tube inox 12x15', 'Tubes', 'INOX BELMONT', 'Stainless tube 12x15 mm', 'C-1215', 'm', 'A'),
       ('T1220', 'Tube inox 12x20', 'Tubes', 'INOX BELMONT', 'Stainless tube 12x20 mm', NULL, 'm', 'B'),
-      ('V1000', 'Valve 1000', 'Valves', 'CAT', 'Ball valve DN10', 'CV-1000', 'u', 'A');
+      ('V1000', 'Valve 1000', 'Valves', 'ACME', 'Ball valve DN10', 'CV-1000', 'u', 'A');
 
     INSERT INTO psu (sku, trd, ref, lead, fdef) VALUES
       ('T1215', 3, 'TB-1215', NULL, 1),

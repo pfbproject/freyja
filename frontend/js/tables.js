@@ -24,11 +24,32 @@
     return Array.from(tbody.rows).filter(r => !(r.cells.length === 1 && r.cells[0].colSpan > 1));
   }
 
-  function cellText(row, i) {
+  function cellText(row, i, forSort) {
     const c = row.cells[i];
     if (!c) return '';
+    if (forSort && c.dataset.iso) return c.dataset.iso;
     const inp = c.querySelector('input, select');
     return (inp ? inp.value : c.textContent).trim();
+  }
+
+  // Dates the server sends as 2026-11-27 are shown as 27/11/2026, like the rest
+  // of the app; the cell keeps the ISO date to sort on.
+  const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+  // "Nothing …" in an empty list: Freyja has a nap there.
+  function napEmpty(tbody) {
+    const r = tbody.rows.length === 1 ? tbody.rows[0] : null;
+    const c = r && r.cells.length === 1 ? r.cells[0] : null;
+    if (!c || !c.classList.contains('empty-msg') || c.querySelector('.freyja-state')) return;
+    const t = c.textContent.trim();
+    if (/^(Nothing|All clear|No .* yet)/.test(t) && typeof freyjaNap === 'function') c.innerHTML = freyjaNap(esc(t));
+  }
+  function prettyDates(tbody) {
+    tbody.querySelectorAll('td').forEach(c => {
+      if (c.dataset.iso || c.children.length) return;
+      const t = c.textContent.trim();
+      const m = ISO.exec(t);
+      if (m) { c.dataset.iso = t; c.textContent = `${m[3]}/${m[2]}/${m[1]}`; }
+    });
   }
 
   function sortKey(t) {
@@ -53,13 +74,15 @@
     st.busy = true;
     try {
       const editing = isEditing(tbody);
+      prettyDates(tbody);
+      napEmpty(tbody);
       const rows = dataRows(tbody);
       const show = !editing && rows.length >= MIN_ROWS;
       st.filterRow.style.display = show || st.filters.some(f => f.value) ? '' : 'none';
       if (editing) { st.count.textContent = ''; return; }
       // Sort
       if (st.col !== null) {
-        const keyed = rows.map((r, idx) => ({ r, idx, k: sortKey(cellText(r, st.col)) }));
+        const keyed = rows.map((r, idx) => ({ r, idx, k: sortKey(cellText(r, st.col, true)) }));
         keyed.sort((a, b) => compare(a.k, b.k) * st.dir || a.idx - b.idx);
         const same = keyed.every((x, i) => x.r === rows[i]);
         if (!same) keyed.forEach(x => tbody.appendChild(x.r));
@@ -152,6 +175,10 @@
   }
 
   function scan(root) {
+    // any empty list, enhanced or not
+    const tb = root.closest ? root.closest('tbody') : null;
+    if (tb) napEmpty(tb);
+    if (root.querySelectorAll) root.querySelectorAll('tbody').forEach(napEmpty);
     const all = root.querySelectorAll ? Array.from(root.querySelectorAll('table.stock-table')) : [];
     if (root.matches && root.matches('table.stock-table')) all.push(root);
     all.forEach(t => { wrap(t); enhance(t); });

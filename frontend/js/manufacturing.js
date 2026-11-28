@@ -10,7 +10,7 @@ let BOM_LINES = [];        // its lines being edited
 
 const BOM_STAT = { DRAFT: ['Draft', '#9a7400'], RELEASED: ['Released', '#2e9e44'], OBSOLETE: ['Obsolete', '#777'] };
 const bomStat = s => `<span style="color:${(BOM_STAT[s] || [s, ''])[1]}; font-weight:700;">${(BOM_STAT[s] || [s])[0]}</span>`;
-const bomDay = s => s ? new Date(s.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IE') : '';
+const bomDay = s => fmtDate(s);
 
 async function goToBoms(sku) {
   showScreen('screen-bom');

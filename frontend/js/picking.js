@@ -11,7 +11,7 @@ async function goToPicking(mode) {
   if (mode) PICK_MODE = mode;
   const mo = PICK_MODE === 'MO';
   showScreen('screen-pick', PICK_MODE);
-  document.getElementById('pick-badge').innerHTML = mo ? 'Production<br>picking' : 'Picking';
+  document.getElementById('pick-badge').innerHTML = mo ? 'Production picking' : 'Picking';
   document.getElementById('pick-todo-title').textContent = mo ? 'Manufacturing orders to pick' : 'Orders to pick';
   document.getElementById('pick-todo-head').innerHTML = mo
     ? '<tr><th style="width:12%;">Order</th><th>Part made</th><th style="width:12%;">Start</th><th style="width:26%;">Components</th><th style="width:170px;"></th></tr>'

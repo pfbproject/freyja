@@ -210,6 +210,49 @@ async function loadMailTab() {
       `<button class="act-btn small" title="${esc(h)} — click to insert where the cursor is" onclick="insertMailTag('${t}')">${t}</button>`).join(' ');
   }
   loadMailSettings();
+  smtpLoad();
+}
+
+// ─── Sending (SMTP) ───
+function smtpPreset(host, port, sec) {
+  document.getElementById('smtp-host').value = host;
+  document.getElementById('smtp-port').value = port;
+  document.getElementById('smtp-sec').value = sec;
+}
+async function smtpLoad() {
+  try {
+    const s = await api('/mail/settings');
+    document.getElementById('smtp-host').value = s.host;
+    document.getElementById('smtp-port').value = s.port;
+    document.getElementById('smtp-sec').value = s.sec;
+    document.getElementById('smtp-user').value = s.user;
+    document.getElementById('smtp-pwd').value = '';
+    document.getElementById('smtp-pwd').placeholder = s.has_pwd ? 'saved — type to change' : '';
+    document.getElementById('smtp-from').value = s.from;
+    document.getElementById('smtp-fname').value = s.fname;
+    document.getElementById('smtp-bcc').checked = s.bcc;
+    document.getElementById('smtp-state').innerHTML = s.ready ? '✓ Sending is set up' : 'Not set up: documents go out as drafts for your mail program';
+    const edit = can('SET', 3);
+    document.querySelectorAll('#param-tab-mail [id^="smtp-"]').forEach(el => { if ('disabled' in el) el.disabled = !edit; });
+  } catch (e) { setMsg('smtp-msg', esc(e.message), 'err'); }
+}
+async function smtpSave() {
+  const v = id => document.getElementById(id).value.trim();
+  const pwd = document.getElementById('smtp-pwd').value;
+  try {
+    await api('/mail/settings', 'PUT', { host: v('smtp-host'), port: parseInt(v('smtp-port'), 10) || 587, sec: v('smtp-sec'),
+      user: v('smtp-user'), password: pwd === '' ? null : pwd, sender: v('smtp-from'), fname: v('smtp-fname'),
+      bcc: document.getElementById('smtp-bcc').checked });
+    setMsg('smtp-msg', 'Saved.', 'ok');
+    smtpLoad();
+  } catch (e) { setMsg('smtp-msg', esc(e.message), 'err'); }
+}
+async function smtpTest() {
+  const to = prompt('Send a test e-mail to:', document.getElementById('smtp-from').value || '');
+  if (!to) return;
+  setMsg('smtp-msg', 'Sending the test…');
+  try { await api('/mail/test', 'POST', { to }); setMsg('smtp-msg', `Test sent to ${esc(to)} — check that mailbox.`, 'ok'); }
+  catch (e) { setMsg('smtp-msg', esc(e.message), 'err'); }
 }
 
 async function loadMailSettings() {

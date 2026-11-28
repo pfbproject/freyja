@@ -49,7 +49,9 @@ function renderDashboard(d) {
     g.tiles.push(t);
   });
   window._dashTiles = d.tiles;
-  document.getElementById('dash-body').innerHTML = groups.map(g => `
+  const noCo = document.getElementById('no-company-msg');
+  const allClear = d.tiles.length && d.tiles.every(t => !t.count) && !(noCo && noCo.style.display !== 'none');
+  document.getElementById('dash-body').innerHTML = (allClear ? freyjaNap('<b>All clear.</b> Nothing waiting for you — Freyja is having a nap.') : '') + groups.map(g => `
     <div class="dash-group">
       <h2>${esc(g.name)}</h2>
       <div class="dash-grid">${g.tiles.map(dashTile).join('')}</div>
