@@ -220,6 +220,23 @@ Each test runs on a fresh temporary database; your real data is never touched.
 - **Developer notes** — [`docs/DEVNOTES.md`](docs/DEVNOTES.md): how each module
   works, the tables, and the API.
 
+## Code signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).
+
+**Code signing policy.** Only installers built from this repository, by its automated
+build, are signed — never a file built on a personal computer.
+
+- Committers and reviewers: [members of the pfbproject organisation](https://github.com/orgs/pfbproject/people)
+- Approver of each signed release: Clément (PFB Project LTD)
+
+**Privacy.** Freyja will not transfer any information to other networked systems
+unless specifically requested by the person using it. See [PRIVACY.md](PRIVACY.md).
+
+Until signing is in place, Windows may show "Windows protected your PC — unknown
+publisher" when you run the installer: click **More info → Run anyway**.
+
 ## Licence
 
 GNU General Public License v3.0 — see [`LICENSE`](LICENSE). You may use, study,
