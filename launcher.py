@@ -53,7 +53,8 @@ def load():
     mode = (s.get("mode") or "local").strip().lower()
     mode = "team" if mode == "team" else "local"
     port = int(s.get("port") or (8443 if mode == "team" else 8000))
-    data = Path(s.get("data") or (HERE / "data"))
+    # %USERPROFILE%-style variables are allowed (the Microsoft Store package uses them)
+    data = Path(os.path.expandvars(s.get("data") or str(HERE / "data")))
     return {"mode": mode, "port": port, "data": data,
             "cert_file": (s.get("cert_file") or "").strip(), "key_file": (s.get("key_file") or "").strip()}
 

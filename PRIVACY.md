@@ -1,6 +1,6 @@
 # Privacy policy — Freyja
 
-Freyja is installed and run by you, on your own computer or server. **PFB Project LTD
+Freyja is installed and run by you, on your own computer or server. **PFB Project ltd
 does not host your data, cannot see it, and receives nothing from Freyja on its own.**
 
 ## What stays with you
@@ -29,7 +29,7 @@ used only to answer your comment. To see or delete what you sent, write to
 **contact@pfb-project.com**.
 
 ## Who is responsible
-PFB Project LTD (Ireland), the publisher of Freyja — contact@pfb-project.com.
+PFB Project ltd (Ireland), the publisher of Freyja — contact@pfb-project.com.
 When you run Freyja for your company, *you* are responsible for the personal data
 your company keeps in it (customers, contacts, employees), as with any software you
 install yourself.

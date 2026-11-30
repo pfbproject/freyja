@@ -47,7 +47,7 @@ import audit
 import auth
 import currency
 import numbering
-from core import ROOT, get_conn
+from core import DB_PATH, get_conn
 
 router = APIRouter()
 
@@ -90,7 +90,9 @@ def settings(conn):
                 "SELECT id, code, name, fclo FROM trd WHERE role LIKE '%O%' ORDER BY code")]}
 
 
-AUTO_DIR = ROOT / "data" / "exports"
+# next to the database (data\exports), never inside the program folder: an installed
+# Freyja cannot write there, and it would not be in the backups.
+AUTO_DIR = DB_PATH.parent / "exports"
 
 
 def _json(v):

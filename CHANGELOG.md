@@ -30,6 +30,10 @@ in `docs/DEVNOTES.md`.
 - **Windows installer** `Freyja-Setup-1.0.0.exe` with Python inside: *Just this
   computer* (default) or *Server for my team*. Desktop icon, own window, start
   with Windows.
+- **Microsoft Store package (MSIX)** for "Just this computer": signed by the Store, data in
+  `%USERPROFILE%\Freyja` (kept when the app is uninstalled), starts with Windows.
+- Finance night export now goes to `data\exports` next to the database, not inside the
+  program folder (an installed Freyja could not write there).
 - **First-start page**: choose the administrator password and the second backup
   place. Works only from the computer Freyja runs on.
 - **HTTPS for *Server for my team***: Freyja makes its own certificate authority
@@ -68,7 +72,7 @@ in `docs/DEVNOTES.md`.
 - **Sign-in brake**: 5 wrong passwords for one user code (20 on any codes) from
   one computer within 15 minutes → refused for 15 minutes.
 - No shared starter password: every new database gets its own random one.
-- Licensed under **GPL-3.0**, copyright PFB Project LTD.
+- Licensed under **GPL-3.0**, copyright PFB Project ltd.
 
 ### Known gaps
 See *Status — what is not built yet* in the README: structured e-invoices

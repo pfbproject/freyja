@@ -226,10 +226,11 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 [SignPath Foundation](https://signpath.org/).
 
 **Code signing policy.** Only installers built from this repository, by its automated
-build, are signed — never a file built on a personal computer.
+build ([.github/workflows/build.yml](.github/workflows/build.yml), on GitHub's own
+machines), are signed — never a file built on a personal computer.
 
 - Committers and reviewers: [members of the pfbproject organisation](https://github.com/orgs/pfbproject/people)
-- Approver of each signed release: Clément (PFB Project LTD)
+- Approver of each signed release: Clément (PFB Project ltd)
 
 **Privacy.** Freyja will not transfer any information to other networked systems
 unless specifically requested by the person using it. See [PRIVACY.md](PRIVACY.md).
@@ -243,4 +244,4 @@ GNU General Public License v3.0 — see [`LICENSE`](LICENSE). You may use, study
 change and share it; if you distribute a modified version you must share your
 changes under the same licence.
 
-Copyright (C) 2026 PFB Project LTD — see [`COPYRIGHT`](COPYRIGHT).
+Copyright (C) 2026 PFB Project ltd — see [`COPYRIGHT`](COPYRIGHT).

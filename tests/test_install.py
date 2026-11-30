@@ -107,3 +107,35 @@ def test_first_steps_follow_the_data(api):
 def test_po_list_counts_service_lines():
     import purchasing, inspect
     assert "f.ltyp = 'F'" in inspect.getsource(purchasing.list_pos).split("AS nlines")[0]
+
+
+def test_launcher_expands_variables_in_data_path(tmp_path, monkeypatch):
+    """The Store version keeps its data in %USERPROFILE%\\Freyja."""
+    import importlib, sys
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root))
+    launcher = importlib.import_module("launcher")
+    ini = tmp_path / "f.ini"
+    ini.write_text("[freyja]\nmode = local\ndata = $FREYJA_T_HOME/Freyja\n", encoding="utf-8")
+    monkeypatch.setenv("FREYJA_INI", str(ini))
+    monkeypatch.setenv("FREYJA_T_HOME", str(tmp_path))
+    assert launcher.load()["data"] == tmp_path / "Freyja"
+
+
+def test_finance_exports_go_next_to_the_database():
+    import core, finance
+    assert finance.AUTO_DIR == core.DB_PATH.parent / "exports"
+
+
+def test_msix_files_are_consistent():
+    import xml.dom.minidom
+    root = Path(__file__).resolve().parent.parent / "installer" / "msix"
+    m = xml.dom.minidom.parse(str(root / "AppxManifest.xml"))
+    names = {e.getAttribute("Executable") for e in m.getElementsByTagName("Application")}
+    names |= {e.getAttribute("Executable") for e in m.getElementsByTagName("desktop:Extension")}
+    assert names == {"Freyja.exe", "Freyja-serve.exe"}
+    for tag, attr in (("uap:VisualElements", "Square150x150Logo"), ("uap:VisualElements", "Square44x44Logo")):
+        assert (root / m.getElementsByTagName(tag)[0].getAttribute(attr).replace("\\", "/")).is_file()
+    assert (root / "Assets" / "StoreLogo.png").is_file()
+    assert "%USERPROFILE%" in (root / "freyja.ini").read_text()
+    assert (root / "build-msix.ps1").read_bytes().count(b"\r\n") > 20
