@@ -56,4 +56,5 @@ data/certs/
 data/logs/
 data/*.pid
 data/freyja.stop
-freyja.ini
+/freyja.ini
+# (installer/msix/freyja.ini is part of the Store package: keep it)
