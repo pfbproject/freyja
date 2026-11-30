@@ -2,7 +2,7 @@
 #
 # Every push / pull request: runs the tests on Linux and Windows.
 # A tag like v1.0.0 (or "Run workflow" by hand): builds the Windows installer on
-# GitHub's own computer, sends it to SignPath to be signed as PFB Project LTD, and
+# GitHub's own computer, sends it to SignPath to be signed as PFB Project ltd, and
 # prepares a DRAFT GitHub release with the signed installer. Nothing is published
 # until Clement opens the draft and clicks "Publish release".
 #
@@ -11,6 +11,9 @@
 #   variable SIGNPATH_ORGANIZATION_ID
 #   variable SIGNPATH_PROJECT_SLUG        (e.g. freyja)
 #   variable SIGNPATH_SIGNING_POLICY_SLUG (e.g. release-signing)
+# The Store package (MSIX) is kept as a build artifact, ready to upload in Partner
+# Center: the Store signs it. Its identity comes from the variables MSIX_IDENTITY_NAME
+# and MSIX_PUBLISHER (Partner Center > Product identity).
 # Until then the build still runs and keeps the UNSIGNED installer as a private
 # build artifact (for testing only) - no release is created from it.
 
@@ -80,6 +83,27 @@ jobs:
           path: installer/Output/Freyja-Setup-${{ env.VERSION }}.exe
           if-no-files-found: error
           retention-days: 14
+
+      - name: Build the Microsoft Store package (MSIX)
+        shell: pwsh
+        run: |
+          $a = @{}
+          if ("${{ vars.MSIX_IDENTITY_NAME }}") { $a.IdentityName = "${{ vars.MSIX_IDENTITY_NAME }}" }
+          if ("${{ vars.MSIX_PUBLISHER }}")     { $a.Publisher    = "${{ vars.MSIX_PUBLISHER }}" }
+          # Test builds (not a version tag) get a throw-away signature so they can be
+          # installed on a test PC; the Store package for a tag stays unsigned.
+          if ("${{ github.ref_type }}" -ne "tag") { $a.TestSign = $true }
+          ./installer/msix/build-msix.ps1 @a
+
+      - name: Keep the Store package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Freyja-${{ env.VERSION }}-msix
+          path: |
+            installer/Output/Freyja-${{ env.VERSION }}.msix
+            installer/Output/Freyja-msix-test.cer
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Sign with SignPath
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
