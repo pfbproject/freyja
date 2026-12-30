@@ -27,6 +27,7 @@ mdue), for whom (make to order: src = the sales order, morl = its line).
                          at that location — actual costing, settled at close.
   Cancelled              only while nothing has moved.
 """
+import json
 import math
 from datetime import date, timedelta
 from typing import List, Optional
@@ -44,7 +45,7 @@ import sales
 import stock_moves
 import tracking
 import units
-from core import REORDER_LOC_TYPES, get_conn
+from core import REORDER_LOC_TYPES, get_conn, Day, begin_write
 
 router = APIRouter()
 
@@ -232,13 +233,20 @@ def _at_sub(conn, orl_id):
 
 def _received(conn, mo_id):
     r = conn.execute("SELECT COALESCE(SUM(l.qty), 0), COALESCE(SUM(l.qty * COALESCE(l.val, 0)), 0) FROM mvl l "
-                     "JOIN mvh h ON h.id = l.mvh AND h.type = 'MR' WHERE h.mor = ? AND l.fcan = 0", (mo_id,)).fetchone()
+                     "JOIN mvh h ON h.id = l.mvh AND h.type = 'MR' JOIN orh o ON o.id = h.mor "
+                     "WHERE h.mor = ? AND l.sku = o.msku AND l.fcan = 0", (mo_id,)).fetchone()
     return r[0], r[1]
+
+
+def _taken_off(conn, mo_id):
+    """A parts swap: the value of the old parts it put back into stock (they are no production)."""
+    return conn.execute("SELECT COALESCE(SUM(l.qty * COALESCE(l.val, 0)), 0) FROM mvl l JOIN mvh h ON h.id = l.mvh AND h.type = 'MR' "
+                        "JOIN orh o ON o.id = h.mor WHERE h.mor = ? AND l.sku <> o.msku AND l.fcan = 0", (mo_id,)).fetchone()[0]
 
 
 def mo_full(conn, mo_id):
     h = conn.execute(
-        "SELECT o.*, p.name AS part_name, p.uni, l.full AS loc_full, l.name AS loc_name, l.fpick, t.code AS trd_code, "
+        "SELECT o.*, p.name AS part_name, CASE WHEN p.mdl IS NOT NULL THEN p.des END AS conf, p.uni, l.full AS loc_full, l.name AS loc_name, l.fpick, t.code AS trd_code, "
         "t.name AS trd_name, s.num AS so_num, sl.line AS so_line, b.rev AS bom_rev, r.rev AS rtg_rev, u.code AS cre_code, "
         "(SELECT num FROM prj WHERE id = o.prj) AS prj_num, "
         "(SELECT num FROM orh x WHERE x.id = o.mpar) AS mpar_num, (SELECT code FROM dep WHERE id = o.dep) AS dep_code "
@@ -249,6 +257,9 @@ def mo_full(conn, mo_id):
     if not h:
         raise HTTPException(404, "Manufacturing order not found")
     out = dict(h)
+    import partopts                                    # the customer's bike as it was ordered, else as it is drawn today
+    k = conn.execute("SELECT pic FROM orl WHERE id = ? AND sku = ?", (h["morl"], h["msku"])).fetchone() if h["morl"] else None
+    out["pic"] = json.loads(k["pic"]) if k and k["pic"] else partopts.picture_of(conn, h["msku"])
     comps, mat_actual = [], 0.0
     for l in conn.execute("SELECT l.*, p.name, p.uni FROM orl l JOIN par p ON p.sku = l.sku WHERE l.orh = ? ORDER BY l.line",
                           (mo_id,)).fetchall():
@@ -261,6 +272,9 @@ def mo_full(conn, mo_id):
                                 "sent": round(sent - back, units.QDEC), "at_sub": at_sub,
                                 "to_issue": round(max(l["qty"] - iq - pk - at_sub, 0), units.QDEC)})
     out["components"] = comps
+    mat_actual -= _taken_off(conn, mo_id)
+    import swaps
+    out["swap"] = swaps.detail(conn, h)
     reps = [dict(r) for r in conn.execute(
         "SELECT f.*, o.opr, o.name AS op_name, u.code AS usr_code, m.num AS mr_num FROM mcf f LEFT JOIN mop o ON o.id = f.mop "
         "LEFT JOIN usr u ON u.id = f.usr LEFT JOIN mvh m ON m.id = f.mvh WHERE f.orh = ? ORDER BY f.id", (mo_id,))]
@@ -321,7 +335,7 @@ def mo_full(conn, mo_id):
         c["sub_mo"] = next((r["num"] for r in out["subs"] if r["level"] == 1 and r["msku"] == c["sku"]
                             and r["stat"] != "CANCELLED"), None)
         c["made"] = bool(mfg._is_made(conn.execute("SELECT * FROM par WHERE sku = ?", (c["sku"],)).fetchone()))
-    out["subs_missing"] = sorted({c["sku"] for c in comps if c["made"] and c["sku"] not in live_subs and c["sku"] != h["msku"]})
+    out["subs_missing"] = [] if h["sws"] else sorted({c["sku"] for c in comps if c["made"] and c["sku"] not in live_subs and c["sku"] != h["msku"]})
     out["start_past"] = bool(h["stat"] == "DRAFT" and h["mstart"] and h["mstart"] < _today())
     out["pickings"] = [dict(r) for r in conn.execute(
         "SELECT id, num, stat, dcre, dprt FROM orh WHERE type = 'PK' AND src = ? ORDER BY id", (mo_id,))]
@@ -337,9 +351,9 @@ def list_mos(stat: Optional[str] = None, sku: Optional[str] = None, loc_id: Opti
     conn = get_conn()
     try:
         sql = ("SELECT o.id, o.num, o.stat, o.msku, p.name AS part_name, o.mqty, o.mstart, o.mdue, o.loc, l.full AS loc_full, "
-               "s.num AS so_num, t.name AS trd_name, (SELECT num FROM orh x WHERE x.id = o.mpar) AS mpar_num, "
+               "o.sws, s.num AS so_num, t.name AS trd_name, (SELECT num FROM orh x WHERE x.id = o.mpar) AS mpar_num, "
                "(SELECT COALESCE(SUM(ml.qty), 0) FROM mvl ml JOIN mvh mh ON mh.id = ml.mvh AND mh.type = 'MR' "
-               " WHERE mh.mor = o.id AND ml.fcan = 0) AS received "
+               " WHERE mh.mor = o.id AND ml.sku = o.msku AND ml.fcan = 0) AS received "
                "FROM orh o JOIN par p ON p.sku = o.msku JOIN loc l ON l.id = o.loc LEFT JOIN orh s ON s.id = o.src "
                "LEFT JOIN trd t ON t.id = o.trd WHERE o.type = 'MO'")
         args = []
@@ -449,8 +463,8 @@ class MoIn(BaseModel):
     sku: Optional[str] = None
     qty: Optional[float] = None
     loc_id: Optional[int] = None
-    due: Optional[str] = None
-    start: Optional[str] = None
+    due: Optional[Day] = None
+    start: Optional[Day] = None
     so_line: Optional[int] = None      # make to order: the sales order line (its id)
     bom: Optional[int] = None          # a revision other than the one valid then
     rtg: Optional[int] = None
@@ -472,7 +486,7 @@ def _revisions(conn, sku, day, bom, rtg):
 
 @router.post("/api/mo", status_code=201)
 def create_mo(body: MoIn, request: Request):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         so = sol = None
         if body.so_line:
@@ -489,6 +503,10 @@ def create_mo(body: MoIn, request: Request):
         if (p["ptyp"] or "").upper() == "K" and not p["kmake"]:
             raise HTTPException(400, f"{p['sku']} is a kit sold as its components — tick 'made' on the kit "
                                      "to build it on a manufacturing order")
+        import partopts
+        if partopts.needs_choices(conn, p["sku"]):
+            raise HTTPException(400, f"{p['sku']} has options: make the build that was chosen "
+                                     f"({p['sku']}-…, on the sales order), not the model")
         if sol and sol["sku"] != p["sku"]:
             raise HTTPException(400, f"Sales order line is for {sol['sku']}, not {p['sku']}")
         qty = body.qty
@@ -533,6 +551,8 @@ def _make_subs(conn, parent_id, who, path=None):
     (mpar): same plant, same project, due on the parent's start; then the same for the sub-MOs, level by
     level. A made component's cost is counted on its sub-MO; the parent counts the rest. Returns the numbers."""
     h = _mo(conn, parent_id)
+    if h["sws"]:
+        return []                                            # a parts swap takes a finished one: nothing to make first
     path = (path or set()) | {h["msku"]}
     made = []
     for c in conn.execute("SELECT l.sku, SUM(l.qty) AS qty FROM orl l WHERE l.orh = ? GROUP BY l.sku ORDER BY MIN(l.line)",
@@ -560,7 +580,7 @@ def _make_subs(conn, parent_id, who, path=None):
 @router.post("/api/mo/{mo_id}/sub-orders", status_code=201)
 def create_sub_orders(mo_id: int, request: Request):
     """Plan the missing sub-MOs of an order (and theirs), linked to it."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
@@ -579,7 +599,7 @@ def _subs_tree(conn, mo_id, level=1):
     out = []
     for r in conn.execute("SELECT o.id, o.num, o.stat, o.msku, o.mqty, o.mstart, o.mdue, p.name AS part_name, "
                           "(SELECT COALESCE(SUM(ml.qty), 0) FROM mvl ml JOIN mvh mh ON mh.id = ml.mvh AND mh.type = 'MR' "
-                          " WHERE mh.mor = o.id AND ml.fcan = 0) AS received "
+                          " WHERE mh.mor = o.id AND ml.sku = o.msku AND ml.fcan = 0) AS received "
                           "FROM orh o JOIN par p ON p.sku = o.msku WHERE o.type = 'MO' AND o.mpar = ? ORDER BY o.id",
                           (mo_id,)).fetchall():
         out.append(dict(r) | {"level": level})
@@ -591,7 +611,7 @@ class ReoLineIn(BaseModel):
     sku: str
     loc_id: int
     qty: float
-    due: Optional[str] = None
+    due: Optional[Day] = None
 
 
 class ReoIn(BaseModel):
@@ -618,7 +638,7 @@ def mo_from_reorder(body: ReoIn, request: Request):
 @router.patch("/api/mo/{mo_id}")
 def update_mo(mo_id: int, body: MoIn, request: Request):
     """A planned order: quantity, dates, revisions — components, operations and dates are worked out again."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
@@ -692,11 +712,13 @@ class MoActIn(BaseModel):
 
 @router.post("/api/mo/{mo_id}/action")
 def mo_action(mo_id: int, body: MoActIn, request: Request):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
         act = (body.action or "").lower()
+        if h["sws"] and act in ("plan", "close"):
+            raise HTTPException(400, f"{h['num']} is a parts swap: report it done, or cancel it")
         if act in ("cancel", "close") and not auth.can(request, "MFG", 3):
             raise HTTPException(403, "Cancelling or closing a manufacturing order needs Manufacturing level 3")
         open_pk = conn.execute("SELECT num FROM orh WHERE type = 'PK' AND src = ? AND stat IN ('OPEN','POSTING')",
@@ -716,7 +738,10 @@ def mo_action(mo_id: int, body: MoActIn, request: Request):
                                          "it can no longer go back to planned")
             sets = "stat = 'DRAFT', dsent = NULL"
         elif act == "cancel":
-            if h["stat"] not in ("DRAFT", "CONFIRMED") or _moved(conn, mo_id) or open_pk:
+            if h["sws"] and h["stat"] in OPEN and not open_pk:
+                import swaps
+                swaps.undo_issue(conn, h)
+            elif h["stat"] not in ("DRAFT", "CONFIRMED") or _moved(conn, mo_id) or open_pk:
                 raise HTTPException(400, f"{h['num']} has moved already — close it instead")
             sets = "stat = 'CANCELLED'"
             # its sub-MOs still planned (draft) go with it; released ones are left to cancel by hand
@@ -769,6 +794,10 @@ def _issue(conn, h, lines, ddoc, note, who, loc=None):
         l = conn.execute("SELECT sku FROM orl WHERE id = ? AND orh = ?", (orl, h["id"])).fetchone()
         if not l:
             raise HTTPException(400, "A line is not a component of this order")
+        if h["swn"] and l["sku"] == h["sws"]:                   # a parts swap is planned on one numbered piece
+            if nums and nums.strip() != h["swn"]:
+                raise HTTPException(400, f"{h['num']} is for {l['sku']} {h['swn']}, not {nums.strip()}")
+            nums = h["swn"]
         unit, taken = stock_moves.remove_spread(conn, l["sku"], h["own"], loc, qty, bin_, ddoc,
                                                 f"{h['num']} / {l['sku']}")
         for b, q in taken:
@@ -788,14 +817,14 @@ class IssueLineIn(BaseModel):
 
 class IssueIn(BaseModel):
     lines: List[IssueLineIn] = []      # empty = everything still to issue (not backflushed)
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
 
 
 @router.post("/api/mo/{mo_id}/issue")
 def issue(mo_id: int, body: IssueIn, request: Request):
     """Issue components straight from the order (a warehouse without picking, or a top-up)."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
@@ -834,7 +863,7 @@ def subcontract(mo_id: int, body: SubIn, request: Request):
     quantity at the routing's price, expected at the operation's planned end. Reporting the operation when the
     parts come back counts its cost on the order (price x quantity)."""
     import purchasing
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
@@ -881,7 +910,7 @@ class SendIn(BaseModel):
     opr: int
     lines: List[SendLineIn] = []       # empty = the components of that operation still to issue
     back: bool = False                 # True: what is left at the subcontractor comes back to the plant
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
 
 
@@ -890,7 +919,7 @@ def send_components(mo_id: int, body: SendIn, request: Request):
     """5.3 — send components to the subcontractor of an operation (or bring back what is left): a transfer
     to / from our consignment location at their place, linked to the order. They stay ours until the
     operation is reported; then the quantity used is issued from there."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
@@ -956,7 +985,7 @@ def make_picking(mo_id: int, body: PickIn, request: Request):
     """A picking list for the storeman: the components still to issue (not backflushed), from the bins
     with free stock, in walking order. Validating it (Picking screen) issues what was picked."""
     import picking
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
@@ -1020,7 +1049,7 @@ class ReportIn(BaseModel):
     qscrap: float = 0
     mh: Optional[float] = None         # machine hours (empty = the planned ones for this quantity)
     labour: Optional[List[RepLabIn]] = None   # empty = the planned labour for this quantity
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
     nums: Optional[str] = None         # serial / lot numbers of the good parts received (tracked part)
 
@@ -1029,12 +1058,14 @@ class ReportIn(BaseModel):
 def report(mo_id: int, body: ReportIn, request: Request):
     """What was done on an operation. On the last one (or with no routing) the good quantity is
     received into stock and the backflushed components of the quantity are consumed."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])
         if h["stat"] not in OPEN:
             raise HTTPException(400, f"{h['num']} is not released")
+        if h["sws"]:
+            raise HTTPException(400, f"{h['num']} is a parts swap: report it done")
         if body.qgood < 0 or body.qscrap < 0 or (body.qgood == 0 and body.qscrap == 0 and not body.mh and not body.labour):
             raise HTTPException(400, "Report a good or scrap quantity, or hours")
         ops = conn.execute("SELECT * FROM mop WHERE orh = ? ORDER BY opr", (mo_id,)).fetchall()
@@ -1138,7 +1169,7 @@ def _reported(conn, mop_id):
 @router.post("/api/mo/{mo_id}/report/{mcf_id}/cancel")
 def cancel_report(mo_id: int, mcf_id: int, request: Request):
     """Undo a report: its hours, its receipt (if the parts are still in stock) and its backflush."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = _mo(conn, mo_id)
         auth.check_loc(request, h["loc"])

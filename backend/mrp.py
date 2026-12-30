@@ -128,7 +128,7 @@ class _Run:
                      {"type": "PO", "num": r["po_num"], "ref": f"{r['po_num']} / {r['line']}" + (" (draft)" if r["qty_draft"] else ""),
                       "orig": r["dexp"] or r["dneed"]})
         for r in c.execute("SELECT o.num, o.msku, o.loc, o.mdue, o.stat, o.mqty - COALESCE((SELECT SUM(ml.qty) FROM mvl ml "
-                           "JOIN mvh mh ON mh.id = ml.mvh AND mh.type = 'MR' WHERE mh.mor = o.id AND ml.fcan = 0), 0) AS qleft "
+                           "JOIN mvh mh ON mh.id = ml.mvh AND mh.type = 'MR' WHERE mh.mor = o.id AND ml.sku = o.msku AND ml.fcan = 0), 0) AS qleft "
                            "FROM orh o WHERE o.type = 'MO' AND o.stat IN ('DRAFT','CONFIRMED','PARTIAL')"):
             self.add(self.recv, r["msku"], r["loc"], _d(r["mdue"], t), r["qleft"],
                      {"type": "MO", "num": r["num"], "ref": r["num"] + (" (planned)" if r["stat"] == "DRAFT" else ""),

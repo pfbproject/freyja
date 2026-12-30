@@ -47,7 +47,7 @@ import audit
 import auth
 import currency
 import numbering
-from core import DB_PATH, get_conn
+from core import DB_PATH, get_conn, Day
 
 router = APIRouter()
 
@@ -336,7 +336,10 @@ def build_inv(x: Ctx, inh_id):
                              (l["mvl"],)).fetchone() if l["mvl"] else None
             dims = {"dep": l["dep"] or (r["dep"] if r else None) or dep_h, "prj": r["prj"] if r else None,
                     "loc": r["loc"] if r else None, "sku": l["sku"], "party": h["tcode"]}
-            if not perp:
+            if perp and h["type"] == "CN" and not l["mvl"]:
+                # 1.1: credited on a warranty claim, nothing went back from stock: against the parts that were given away (AO)
+                lines.append(_line(f"L{l['id']}", "ADJ", sg * amt_b, fam=fam, vreg=vreg, **dims))
+            elif not perp:
                 lines.append(_line(f"L{l['id']}", "PUR", sg * amt_b, fam=fam, vreg=vreg, **dims))
             else:
                 unit = (r["po_price"] * r["rate"]) if (r and r["po_price"] is not None) else ((r["val"] or 0) if r else 0)
@@ -814,7 +817,7 @@ def get_setup():
 
 class SettingsIn(BaseModel):
     perpetual: bool = True
-    start: Optional[str] = None
+    start: Optional[Day] = None
     jnl: Dict[str, str] = {}
     dims: List[Dict[str, Any]] = []
     sep: Optional[str] = ","

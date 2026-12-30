@@ -6,6 +6,7 @@ data/demo.db
 data/*.db
 data/backup/
 data/files/
+data/website-demo/
 # secrets and first-start notes: never in git
 data/secret.key
 data/FIRST-ADMIN.txt

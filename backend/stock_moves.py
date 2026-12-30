@@ -19,6 +19,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from core import Day, begin_write
 
 import tracking
 import units
@@ -249,7 +250,7 @@ class MoveIn(BaseModel):
     loc_id: int
     dest_id: Optional[int] = None
     own: Optional[str] = None     # owner code, when the location is not an own company's
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
     rate: Optional[float] = None  # TR between currencies: 1 source currency = ? destination currency
     lines: List[MoveLineIn]
@@ -266,7 +267,7 @@ def post_movement(body: MoveIn, request: Request):
     if body.type in ("AI", "AO") and not note:
         raise HTTPException(400, "A reason is required for an adjustment")
     ddoc = body.ddoc or date.today().isoformat()
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         loc = _loc(conn, body.loc_id)
         auth.check_loc(request, loc["id"], loc["full"])

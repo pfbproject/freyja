@@ -28,7 +28,7 @@ import replacements
 import stock_moves
 import units
 import xlsx
-from core import get_conn, resolve_sku
+from core import get_conn, resolve_sku, Day
 
 router = APIRouter()
 
@@ -296,7 +296,7 @@ class BulkLine(BaseModel):
     sku: str
     qty: float
     price: Optional[float] = None
-    dneed: Optional[str] = None
+    dneed: Optional[Day] = None
 
 
 class BulkIn(BaseModel):

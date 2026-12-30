@@ -29,7 +29,7 @@ from pydantic import BaseModel
 
 import audit
 import auth
-from core import get_conn, resolve_sku
+from core import get_conn, resolve_sku, Day
 
 router = APIRouter()
 
@@ -117,7 +117,7 @@ def replacements_of(sku: str):
 class ReplacementIn(BaseModel):
     new: str
     typ: str = "1"
-    dfrom: Optional[str] = None
+    dfrom: Optional[Day] = None
     rsn: Optional[str] = None
 
 

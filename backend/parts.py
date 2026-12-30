@@ -12,6 +12,7 @@ import auth
 import currency
 import landed
 import numbering
+import partopts
 import pricing
 import units
 from core import (ROOT, DB_PATH, FRONTEND_DIR, APP_VERSION, get_conn, backup_db, wildcard_to_sql,
@@ -25,7 +26,7 @@ router = APIRouter()
 
 # lprc: the part's own sales price (prc side S, FIX, every customer) valid today.
 PART_COLS = ("sku, name, brd AS brand, des AS description, uni AS unit, "
-             "sku2, lvl AS level, ctg AS category, vcls, afam, ptyp, dsrc, trk, kprt, kprc, kmake, "
+             "sku2, lvl AS level, ctg AS category, vcls, afam, ptyp, dsrc, trk, kprt, kprc, kmake, mdl, opts, wmon, "
              "(SELECT x.price FROM prc x WHERE x.side = 'S' AND x.base = 'FIX' AND x.sku = par.sku AND x.trd IS NULL "
              " AND (x.dfrom IS NULL OR x.dfrom <= date('now')) AND (x.dto IS NULL OR x.dto >= date('now')) "
              " ORDER BY x.dfrom IS NULL, x.dfrom DESC, x.id DESC LIMIT 1) AS lprc")
@@ -129,7 +130,8 @@ class PartUpdate(BaseModel):
     kprc: Optional[str] = None       # kit: priced FLAT / SUM
     kmake: Optional[int] = None      # kit: made (a manufacturing order) instead of exploded on the order
     lprc: Optional[float] = None     # fixed list price
-    clear: List[str] = []            # fields to empty: lprc
+    wmon: Optional[int] = None       # warranty in months (0 = none)
+    clear: List[str] = []            # fields to empty: lprc, wmon
 
 
 class PartIn(PartUpdate):
@@ -179,6 +181,12 @@ def _check_dsrc(ptyp, dsrc):
 
 
 
+def _check_months(n):
+    if not 0 <= n <= 1200:
+        raise HTTPException(400, "The warranty is 0 to 1200 months (0 = none)")
+    return n
+
+
 def _check_brand(conn, brd):
     brd = (brd or "").strip().upper()
     if brd and not conn.execute("SELECT 1 FROM cod WHERE dom = 'par.brd' AND code = ? AND fact = 1",
@@ -213,6 +221,8 @@ def create_part(body: PartIn):
                  *_kit_fields(conn, body.ptyp, body)))
             if (body.afam or "").strip():
                 conn.execute("UPDATE par SET afam = ? WHERE sku = ?", (_check_code(conn, "acc.fam", body.afam, "account family"), sku))
+            if body.wmon is not None:
+                conn.execute("UPDATE par SET wmon = ? WHERE sku = ?", (_check_months(body.wmon), sku))
             if body.lprc is not None:
                 if body.lprc < 0:
                     raise HTTPException(400, "A list price cannot be negative")
@@ -281,6 +291,8 @@ def update_part(sku: str, body: PartUpdate):
             if new_trk == "S" and conn.execute("SELECT 1 FROM stk WHERE sku = ? AND qty <> ROUND(qty)", (sku,)).fetchone():
                 raise HTTPException(400, "Serial numbers are one per piece — this part has stock in fractions")
             sets.append("trk = ?"); vals.append(new_trk)
+        if body.wmon is not None or "wmon" in body.clear:
+            sets.append("wmon = ?"); vals.append(None if "wmon" in body.clear else _check_months(body.wmon))
         if body.lprc is not None or "lprc" in body.clear:
             if body.lprc is not None and body.lprc < 0:
                 raise HTTPException(400, "A list price cannot be negative")
@@ -318,6 +330,13 @@ def delete_part(sku: str):
                          (sku, sku)).fetchone()[0]
         if n:
             used.append(f"{n} bill(s) of materials")
+        n = conn.execute("SELECT (SELECT COUNT(*) FROM opl WHERE sku = ? OR old = ?) + (SELECT COUNT(*) FROM par WHERE mdl = ?)",
+                         (sku, sku, sku)).fetchone()[0]
+        if n:
+            used.append(f"{n} option part(s) or build(s)")
+        n = conn.execute("SELECT (SELECT COUNT(*) FROM wsl WHERE ? IN (sku, osku)) + (SELECT COUNT(*) FROM bfe WHERE ? IN (sku, part))", (sku, sku)).fetchone()[0]
+        if n:
+            used.append(f"{n} workshop line(s)")
         n = conn.execute("SELECT COUNT(*) FROM rtg WHERE sku = ?", (sku,)).fetchone()[0]
         if n:
             used.append(f"{n} routing(s)")
@@ -333,10 +352,12 @@ def delete_part(sku: str):
             raise HTTPException(400, f"{sku} has {', '.join(used)} — it cannot be deleted")
         with audit.track(conn, "par", "sku = ?", (sku,)), audit.track(conn, "psu", "sku = ?", (sku,)), \
                 audit.track(conn, "res", "sku = ?", (sku,)), audit.track(conn, "prc", "sku = ?", (sku,)), \
-                audit.track(conn, "alt", "a = ? OR b = ?", (sku, sku)):
-            for table in ("res", "psu", "prc"):
+                audit.track(conn, "alt", "a = ? OR b = ?", (sku, sku)), \
+                audit.track(conn, "psp", "sku = ?", (sku,), key=("sku", "act", "spc")):
+            for table in ("res", "psu", "prc", "psp"):
                 conn.execute(f"DELETE FROM {table} WHERE sku = ?", (sku,))
             conn.execute("DELETE FROM alt WHERE a = ? OR b = ?", (sku, sku))
+            partopts.wipe(conn, sku)
             conn.execute("DELETE FROM par WHERE sku = ?", (sku,))
             conn.commit()
         return {"deleted": sku}

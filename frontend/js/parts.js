@@ -10,7 +10,7 @@ let currentSku = null;
 let lastSavedLevel = '';
 
 function switchTab(name) {
-  ['stock', 'info', 'sup', 'po', 'so', 'res', 'buf', 'lot', 'mov', 'rpl', 'alt', 'lost', 'doc', 'hist'].forEach(n => {
+  ['stock', 'info', 'sup', 'po', 'so', 'res', 'buf', 'lot', 'mov', 'rpl', 'opt', 'spc', 'alt', 'lost', 'doc', 'hist'].forEach(n => {
     document.getElementById('tab-btn-' + n).classList.toggle('active', n === name);
     document.getElementById('tab-' + n).classList.toggle('active', n === name);
   });
@@ -20,6 +20,8 @@ function switchTab(name) {
   if (name === 'buf') loadPartBuffer(currentSku);
   if (name === 'lot') loadPartLots(currentSku);
   if (name === 'alt') loadAlternatives(currentSku);
+  if (name === 'opt') loadOptions(currentSku);
+  if (name === 'spc') loadSpecs(currentSku);
   if (name === 'lost') loadPartLost(currentSku);
 }
 
@@ -118,6 +120,7 @@ async function selectPart(sku) {
   setPartType(part.ptyp, part.dsrc);
   setKitFields(part);
   document.getElementById('info-trk').value = part.trk || '';
+  document.getElementById('info-wmon').value = part.wmon ?? '';
   document.getElementById('tab-btn-lot').style.display = part.trk ? '' : 'none';
   document.getElementById('info-lprc').value = part.lprc ?? '';
   setPartMode(`Editing ${part.sku}`, 'edit');
@@ -138,6 +141,8 @@ async function selectPart(sku) {
   loadReplacements(part.sku);
   showPartPicture(part.sku);
   if (document.getElementById('tab-alt').classList.contains('active')) loadAlternatives(part.sku);
+  if (document.getElementById('tab-opt').classList.contains('active')) loadOptions(part.sku);
+  if (document.getElementById('tab-spc').classList.contains('active')) loadSpecs(part.sku);
   if (document.getElementById('tab-lost').classList.contains('active')) loadPartLost(part.sku);
   if (document.getElementById('tab-hist').classList.contains('active'))
     loadHistory('sku', part.sku, 'parthist-tbody', 'parthist-msg');
@@ -885,6 +890,7 @@ async function newPart() {
   setPartType('B', 'B');
   setKitFields(null);
   document.getElementById('info-trk').value = '';
+  document.getElementById('info-wmon').value = '';
   setPartMode('New part — fill in and click Create part', 'new');
   document.getElementById('info-supplier').value = '';
   document.getElementById('info-sku').readOnly = false;
@@ -914,7 +920,9 @@ function partFormBody() {
     ...(document.getElementById('info-ptyp').value === 'K' ? {
       kprc: document.getElementById('info-kprc').value, kprt: document.getElementById('info-kprt').value,
       kmake: document.getElementById('info-kmake').checked ? 1 : 0 } : {}),
-    ...(v('info-lprc') === '' ? { clear: ['lprc'] } : { lprc: parseFloat(v('info-lprc')) }),
+    ...(v('info-lprc') === '' ? {} : { lprc: parseFloat(v('info-lprc')) }),
+    ...(v('info-wmon') === '' ? {} : { wmon: parseInt(v('info-wmon'), 10) }),
+    clear: ['lprc', 'wmon'].filter(f => v('info-' + f) === ''),
   };
 }
 

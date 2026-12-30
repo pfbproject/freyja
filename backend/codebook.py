@@ -217,6 +217,7 @@ CODE_USAGE = {
     "inl.ctype": ("inl", "ctype", "invoice line(s)"),
     "par.brd": ("par", "brd", "part(s)"),
     "par.uni": ("par", "uni", "part(s)"),
+    "par.spc": ("psp", "spc", "part spec(s)"),
     "vat.cls": ("par", "vcls", "part(s)"),
     "orl.fee": ("orl", "fee", "order line(s)"),
 }

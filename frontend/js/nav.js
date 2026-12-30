@@ -13,6 +13,7 @@ const NAV = [
   {
     label: 'Parts', icon: '▣', children: [
       { label: 'Parts', dom: 'PAR', screen: 'screen-stock-inquiry', go: () => goToStockInquiry() },
+      { label: 'Bike passport', dom: 'DEL', screen: 'screen-wsj', tab: 'pass', go: () => goToWorkshop('pass') },
     ]
   },
   {
@@ -28,12 +29,21 @@ const NAV = [
   {
     label: 'Sales', icon: '▲', children: [
       { label: 'Quotations', dom: 'SAL', screen: 'screen-sal', tab: 'QO', go: () => goToQuotes() },
+      { label: 'Website', dom: 'SAL', screen: 'screen-web', go: () => goToWebsite() },
       { label: 'Sales orders', dom: 'SAL', screen: 'screen-sal', tab: 'SO', go: () => goToSalesOrders() },
       { label: 'Picking', dom: 'DEL', screen: 'screen-pick', tab: 'SO', go: () => goToPicking('SO') },
       { label: 'Deliveries', dom: 'DEL', screen: 'screen-del', go: () => goToDeliveries() },
       { label: 'Customer invoices', dom: 'SAL', screen: 'screen-cinv', go: () => goToCustomerInvoices() },
       { label: 'Projects', dom: 'SAL', screen: 'screen-prj', go: () => goToProjects() },
       { label: 'Lost sales', dom: 'SAL', screen: 'screen-lost', go: () => goToLostSales() },
+    ]
+  },
+  {
+    label: 'Workshop', icon: '⚙', children: [
+      { label: 'Workshop jobs', dom: 'DEL', screen: 'screen-wsj', tab: 'jobs', go: () => goToWorkshop('jobs') },
+      { label: 'Planning', dom: 'DEL', screen: 'screen-wsj', tab: 'plan', go: () => goToWorkshop('plan') },
+      { label: 'Warranty claims', dom: 'DEL', screen: 'screen-wsj', tab: 'claims', go: () => goToWorkshop('claims') },
+      { label: 'Bike passport', dom: 'DEL', screen: 'screen-wsj', tab: 'pass', go: () => goToWorkshop('pass') },
     ]
   },
   {
@@ -165,8 +175,7 @@ function markNavActive(screenId, tab) {
              || NAV_LEAVES.find(i => i.screen === screenId);
   if (!match) return;
   const id = 'nav-' + match.label.toLowerCase().replace(/[^a-z]+/g, '-');
-  const el = document.getElementById(id);
-  if (el) el.classList.add('active');
+  document.querySelectorAll(`#nav-tree [id="${id}"]`).forEach(el => el.classList.add('active'));     // the passport is in two groups
 }
 
 function showNav(on) {

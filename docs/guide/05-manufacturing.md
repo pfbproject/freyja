@@ -7,7 +7,7 @@
   not picked).
 - **Routing**: the operations (10, 20, 30…), each on a **cost centre** with
   machine time, and the **labour** it takes. Cost centres and labour types, with
-  their rates and capacity, live in Manufacturing > Resources.
+  their rates and capacity, live in Manufacturing > Cost centres & labour.
 
 Both bills and routings are draft until released; a released revision is never
 touched — copy it to a new revision to change it.
@@ -33,6 +33,11 @@ time on the routing). On the MO:
   used up and the part is received.
 - Their **invoice** is entered against the PO line; any difference with the
   routing price goes onto the order's cost (or the variance if it is closed).
+
+## Swapping parts on a finished one
+A bike in stock can become the one a customer wants by changing a few parts. It is a
+manufacturing order of its own, with a sheet for the mechanic and a **Swap done**
+button. See [Bikes with options](08-bikes-and-website.md).
 
 ## Also here
 MRP (explode the demand level by level), capacity planning (load vs hours per

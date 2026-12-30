@@ -24,7 +24,7 @@ from pydantic import BaseModel
 import audit
 import auth
 from audit_labels import FIELDS
-from core import backup_db, get_conn
+from core import backup_db, get_conn, begin_write
 
 router = APIRouter()
 
@@ -131,7 +131,7 @@ class MergeIn(BaseModel):
 
 @router.post("/api/third-parties/merge")
 def merge(body: MergeIn, request: Request):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         s, d = _party(conn, body.src), _party(conn, body.dst)
         _check(s, d)

@@ -36,7 +36,7 @@ import partyspec
 import stock_moves
 import units
 import xlsx
-from core import REORDER_LOC_TYPES, check_code, get_conn, resolve_sku
+from core import REORDER_LOC_TYPES, check_code, get_conn, resolve_sku, Day
 
 router = APIRouter()
 
@@ -1166,6 +1166,53 @@ class AltKind:
                             audit.USER.get())
 
 
+@kind("SPC", "Specs of parts", "PAR", "psp", [
+    ("sku", "Part number", True, "Must exist: import the parts first"),
+    ("act", "Kind", True, "is = what the part is · one of / at most / at least = what it accepts from the other parts"),
+    ("spec", "Spec", True, "Its code or its name (Parameters > Codes > Specs) — created there first"),
+    ("val", "Value", True, "60 · DISC; RIM · a number alone for at most and at least"),
+], 9, "One line per spec: a deep wheel IS rim depth 60, a mudguard accepts rim depth AT MOST 40. The specs already on a part "
+      "that are not in the file stay.")
+class SpcKind:
+    key = ("sku", "act", "spec")
+    whole = False
+    ACTS = {"IS": "IS", "IN": "IN", "ONE OF": "IN", "MAX": "MAX", "AT MOST": "MAX", "MIN": "MIN", "AT LEAST": "MIN"}
+
+    def check(self, conn, r, ctx):
+        import partspecs
+        sku = resolve_sku(conn, _txt(r.get("sku")) or "")
+        if not sku:
+            raise RowError(f"Part {_txt(r.get('sku')) or '(empty)'} not found — import the parts first")
+        act = self.ACTS.get((_txt(r.get("act")) or "").upper())
+        if not act:
+            raise RowError("Kind is: is, one of, at most or at least")
+        s = _txt(r.get("spec")) or ""
+        c = conn.execute("SELECT code, name FROM cod WHERE dom = 'par.spc' AND (code = ? OR name = ? COLLATE NOCASE) ORDER BY code = ? DESC",
+                         (s.upper(), s, s.upper())).fetchone()
+        if not c:
+            raise RowError(f"Spec {s or '(empty)'} is not in the list — add it in Parameters > Codes > Specs")
+        val = partspecs.values(_txt(r.get("val")))
+        if not val:
+            raise RowError("The value is empty")
+        if act in ("MAX", "MIN") and (len(val) > 1 or partspecs._num(val[0]) is None):
+            raise RowError("At most and at least take one number, without the unit")
+        if act in ("MAX", "MIN"):
+            o = conn.execute("SELECT val FROM psp WHERE sku = ? AND act = ? AND spc = ?", (sku, "MIN" if act == "MAX" else "MAX", c["code"])).fetchone()
+            other = float(o["val"]) if o else None
+            if other is not None and (float(val[0]) < other if act == "MAX" else float(val[0]) > other):
+                raise RowError(f"At least and at most contradict each other: the part has {other:g} on the other side")
+        old = conn.execute("SELECT val FROM psp WHERE sku = ? AND act = ? AND spc = ?", (sku, act, c["code"])).fetchone()
+        return f"{sku} / {act} / {c['code']}", {"val": old["val"]} if old else None, {"val": "; ".join(val)}
+
+    def apply(self, conn, key, old, new, ctx):
+        sku, act, spc = key.split(" / ")
+        if old:
+            conn.execute("UPDATE psp SET val = ? WHERE sku = ? AND act = ? AND spc = ?", (new["val"], sku, act, spc))
+        else:
+            n = (conn.execute("SELECT MAX(line) FROM psp WHERE sku = ?", (sku,)).fetchone()[0] or 0) + 10
+            conn.execute("INSERT INTO psp (sku, line, act, spc, val) VALUES (?, ?, ?, ?, ?)", (sku, n, act, spc, new["val"]))
+
+
 # ═════════════════════════════ Reading and checking a file ═════════════════════════════
 
 def _map_headers(k, header):
@@ -1289,7 +1336,7 @@ class FileIn(BaseModel):
     filename: Optional[str] = None
     content: str                           # the file, base64
     create_brands: bool = False            # parts: create the brands not in the list yet
-    ddoc: Optional[str] = None             # opening stock: date of the documents
+    ddoc: Optional[Day] = None             # opening stock: date of the documents
     note: Optional[str] = None             # opening stock: reason on the documents
 
 

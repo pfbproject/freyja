@@ -66,6 +66,10 @@ async def _finance_night_run():
                 await asyncio.to_thread(erpnext.tick)
             except Exception:
                 pass
+            try:                                   # the website's requests: every N minutes when switched on
+                await asyncio.to_thread(website.tick)
+            except Exception:
+                pass
 
     asyncio.create_task(loop())
 
@@ -112,13 +116,19 @@ import pricefile  # noqa: E402
 import firstrun  # noqa: E402
 import barcodes  # noqa: E402
 import mail  # noqa: E402
+import partopts  # noqa: E402
+import partspecs  # noqa: E402
+import swaps  # noqa: E402
+import bikes  # noqa: E402
+import workshop  # noqa: E402
+import website  # noqa: E402
 
 for _module in (purchasing, stock_moves, invoicing, sales, auth, pricing, printing, billing, counts):
     _module.init(get_conn)
 for _module in (purchasing, stock_moves, invoicing, sales, auth, pricing, printing, billing,
                 codebook, parts, reorder, settings, thirdparties, credit, dashboard, counts, changelog, reports, importer, picking, replacements,
                 files, ddmrp, manufacturing, mo, capacity, mrp, sop, tracking, lists, projects, rental, departments, finance, erpnext, merge,
-                alternatives, lostsales, emergency, pricefile, backups, firstrun, barcodes, mail):
+                alternatives, lostsales, emergency, pricefile, backups, firstrun, barcodes, mail, partopts, partspecs, swaps, bikes, workshop, website):
     app.include_router(_module.router)
 
 @app.middleware("http")

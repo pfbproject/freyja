@@ -400,7 +400,7 @@ def check_def(d: ReportDef):
                                          "(sum, avg, min, max, count)")
 
 
-def build(d: ReportDef, answers: Dict[str, Any], params: Dict[str, Any], locs: Optional[set]):
+def build(d: ReportDef, answers: Dict[str, Any], params: Dict[str, Any], locs: Optional[set], builds: bool = False):
     """(sql, bound values, output columns). answers: values typed at run time
     for the filters marked 'ask' (key = filter index as text)."""
     check_def(d)
@@ -440,6 +440,8 @@ def build(d: ReportDef, answers: Dict[str, Any], params: Dict[str, Any], locs: O
                 # a date typed against a date + time: include the whole day
                 bind[k] = bind[k] + " 23:59:59"
             where.append(f"{c} {op} :{k}")
+    if builds and "sku" in cm:                    # only what is configured (a bike), no other part
+        where.append('"sku" IN (SELECT sku FROM par WHERE mdl IS NOT NULL OR sku IN (SELECT sku FROM opt))')
     if src.get("loc") and locs is not None:
         if not locs:
             where.append("1 = 0")
@@ -484,10 +486,10 @@ def _totalled(c):
         c["code"] not in ("unit_cost", "price", "net_price", "line", "days_late", "days_overdue", "age_days")
 
 
-def run_def(conn, d: ReportDef, answers, params, locs, totals=True, limit=SCREEN_DEFAULT, graph=None):
+def run_def(conn, d: ReportDef, answers, params, locs, totals=True, limit=SCREEN_DEFAULT, graph=None, builds=False):
     """Every line counts: the count, the totals and the graph are worked out on
     the whole result; only the first `limit` lines are returned."""
-    sql, bind, cols = build(d, answers or {}, params or {}, locs)
+    sql, bind, cols = build(d, answers or {}, params or {}, locs, builds)
     count = conn.execute(f"SELECT COUNT(*) FROM ({sql})", bind).fetchone()[0]
     rows = [list(r) for r in conn.execute(f"{sql} LIMIT {int(limit)}", bind)]
     tot = None
@@ -670,6 +672,7 @@ class RunIn(BaseModel):
     answers: Dict[str, Any] = {}           # filter index -> value, for the filters asked at run time
     params: Dict[str, Any] = {}            # source parameters (at)
     totals: bool = True
+    builds: bool = False                   # only the configured parts (bikes)
     graph: Optional[Dict[str, str]] = None # {x, y}: worked out on every line, not only those shown
 
 
@@ -695,7 +698,7 @@ def run_report(body: RunIn, request: Request):
     try:
         d, name = _resolve_run(conn, body, request)
         res = run_def(conn, d, body.answers, body.params, auth.allowed_locs(auth.user_of(request)), body.totals,
-                      screen_limit(conn), body.graph)
+                      screen_limit(conn), body.graph, body.builds)
         res["name"] = name
         return res
     finally:
@@ -711,7 +714,7 @@ def export_report(body: RunIn, request: Request):
     try:
         d, name = _resolve_run(conn, body, request)
         res = run_def(conn, d, body.answers, body.params, auth.allowed_locs(auth.user_of(request)), body.totals,
-                      EXCEL_MAX + 1)
+                      EXCEL_MAX + 1, builds=body.builds)
     finally:
         conn.close()
     if res["count"] > EXCEL_MAX:

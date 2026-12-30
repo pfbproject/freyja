@@ -28,7 +28,7 @@ import audit
 import auth
 import numbering
 import units
-from core import get_conn
+from core import get_conn, begin_write
 
 router = APIRouter()
 
@@ -163,7 +163,7 @@ class EmergencyIn(BaseModel):
 @router.post("/api/sales/{doc_id}/lines/{line}/emergency", status_code=201)
 def make_emergency(doc_id: int, line: int, body: EmergencyIn, request: Request):
     import purchasing
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = conn.execute("SELECT * FROM orh WHERE id = ? AND type = 'SO'", (doc_id,)).fetchone()
         if not h:
@@ -261,7 +261,7 @@ def set_type(po_id: int, body: OtypIn):
     t = (body.otyp or "").strip().upper()
     if t not in TYPES:
         raise HTTPException(400, "Type: S stock order or E emergency order")
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = conn.execute("SELECT stat FROM orh WHERE id = ? AND type = 'PO'", (po_id,)).fetchone()
         if not h:

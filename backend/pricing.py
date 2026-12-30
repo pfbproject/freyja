@@ -38,6 +38,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from core import Day
 
 import audit
 import currency
@@ -288,7 +289,7 @@ def best_line(conn, part, customer_id, qty, b, cur):
 def price_for(conn, sku, loc_id, cur, customer_id=None, qty=None, quote=False):
     """The proposed unit price of a part and how it was reached.
     quote: a made part is priced on its cost (WAP, else the estimate for qty) x the coefficient of its rule."""
-    part = conn.execute("SELECT sku, brd, ctg, lvl, ptyp, dsrc, vcls FROM par WHERE sku = ?", (sku,)).fetchone()
+    part = conn.execute("SELECT sku, brd, ctg, lvl, ptyp, dsrc, vcls, mdl, optp FROM par WHERE sku = ?", (sku,)).fetchone()
     if not part:
         raise HTTPException(404, f"Part {sku} not found")
     b = bases(conn, sku, loc_id, cur)
@@ -296,7 +297,26 @@ def price_for(conn, sku, loc_id, cur, customer_id=None, qty=None, quote=False):
            "notes": b["notes"], "disc": None}
     r, rp, rerr = best_line(conn, part, customer_id, qty, b, cur)
     mcost = made_cost(conn, sku, loc_id, cur, qty) if quote else (None, None, None)
-    if r and mcost[0] is not None and r["base"] != "FIX":
+    # 1.1: a build of a model with options and no price of its own: the model's fixed price + its options.
+    # (A rule on cost needs nothing: the build's own cost already holds the parts of its options.)
+    mline = None
+    if part["mdl"] and not (r and r["sku"]):
+        mpart = conn.execute("SELECT sku, brd, ctg, lvl, ptyp, dsrc, vcls FROM par WHERE sku = ?", (part["mdl"],)).fetchone()
+        mr, mp, _me = best_line(conn, mpart, customer_id, qty, b, cur)
+        if mr and mr["sku"] and mr["base"] == "FIX" and mp is not None:
+            extra, err = _conv(conn, part["optp"] or 0, currency.base_code(conn), cur)
+            if extra is None:
+                out["notes"].append(err)
+            else:
+                raw = _conv(conn, mr["price"], mr["cur"] or currency.base_code(conn), cur)[0]
+                if raw is not None and abs(raw - mp) < 0.011:
+                    mp = raw                         # rounded once, at the end: else a cent off the price with VAT on the website
+                mline = (mr, mp, extra)
+    if mline:
+        out["rule"] = mline[0]["id"]
+        out["price"] = round(mline[1] + mline[2], 2)
+        out["source"] = f"{part['mdl']} {mline[1]:,.2f} + options {mline[2]:,.2f}"
+    elif r and mcost[0] is not None and r["base"] != "FIX":
         # 5.1: a made part on a quotation — its cost x the margin coefficient of its rule
         out["rule"] = r["id"]
         out["price"] = round(mcost[0] * r["coef"], 2)
@@ -315,7 +335,7 @@ def price_for(conn, sku, loc_id, cur, customer_id=None, qty=None, quote=False):
         out["notes"].append("no pricing rule matches this part — type the price")
     # 5.3: the quantity breaks above the quantity asked, so the screen can say "10+: 9.00"
     out["breaks"] = []
-    if r is not None or not quote:
+    if not mline and (r is not None or not quote):
         here = (qty if qty and qty > 0 else 1.0)
         qs = sorted({x[0] for x in conn.execute(
             "SELECT DISTINCT qmin FROM prc WHERE side = 'S' AND qmin IS NOT NULL AND qmin > ? "
@@ -387,8 +407,8 @@ class RuleIn(BaseModel):
     customer: Optional[str] = None     # one customer's rule (code); empty = every customer
     base: str
     coef: float
-    dfrom: Optional[str] = None
-    dto: Optional[str] = None
+    dfrom: Optional[Day] = None
+    dto: Optional[Day] = None
     qmin: Optional[float] = None       # 5.3: from this quantity on (empty = any)
     note: Optional[str] = None
 
@@ -511,8 +531,8 @@ class SalesPriceIn(BaseModel):
     qmin: Optional[float] = None       # from this quantity (empty = any)
     price: float
     cur: Optional[str] = None          # empty = the base currency
-    dfrom: Optional[str] = None
-    dto: Optional[str] = None
+    dfrom: Optional[Day] = None
+    dto: Optional[Day] = None
     note: Optional[str] = None
 
 

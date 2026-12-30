@@ -689,7 +689,7 @@ async function moList() {
   try { rows = await api('/mo?' + q); } catch (e) { setMsg('mo-msg', esc(e.message), 'err'); return; }
   document.getElementById('mo-list-body').innerHTML = rows.map(r => `
     <tr style="cursor:pointer;${MO_CUR && MO_CUR.id === r.id ? ' outline:2px solid var(--orange);' : ''}" onclick="moOpen(${r.id})">
-      <td><b>${esc(r.num)}</b></td><td>${esc(r.msku)} <span class="hint" style="margin:0;">${esc(r.part_name)}${r.mpar_num ? ' · for ' + esc(r.mpar_num) : ''}</span></td>
+      <td><b>${esc(r.num)}</b></td><td>${esc(r.msku)} <span class="hint" style="margin:0;">${esc(r.part_name)}${r.mpar_num ? ' · for ' + esc(r.mpar_num) : ''}${r.sws ? ' · swap of ' + esc(r.sws) : ''}</span></td>
       <td class="num">${qtyFmt(r.mqty)}</td><td class="num">${r.received ? qtyFmt(r.received) : ''}</td>
       <td>${bomDay(r.mstart)}</td><td>${bomDay(r.mdue)} ${r.late ? '<span class="flag flag-late">late</span>' : ''}</td>
       <td>${moStat(r.stat)}</td><td>${esc(r.loc_full)}</td>
@@ -733,6 +733,28 @@ async function moOpen(id) {
 
 async function moReload() { MO_CUR = await api(`/mo/${MO_CUR.id}`); renderMo(); moList(); }
 
+// A parts swap: what comes off, what goes on, and one button when the mechanic has finished.
+function moSwapHtml(m, open) {
+  const s = m.swap, on = m.components.filter(c => c.sku !== s.sku), cur = esc(m.cost.cur || '');
+  const list = rows => rows.map(r => `<li><b>${esc(r.sku)}</b> ${esc(r.name)}${r.qty === 1 ? '' : ` × ${qtyFmt(r.qty)}`}</li>`).join('') || '<li>nothing</li>';
+  return `<div class="opt-card" style="margin-top:12px; display:flow-root;"><b>Parts swap</b>: ${esc(s.sku)}${s.num ? `, serial number <b>${esc(s.num)}</b>,` : ''} becomes <b>${esc(m.msku)}</b>${s.num ? ' and keeps its number' : ''}.
+    <div style="display:flex; gap:40px; flex-wrap:wrap; margin:8px 0;"><div>Take off<ul style="margin:4px 0 0 18px;">${list(s.off)}</ul></div>
+      <div>Put on<ul style="margin:4px 0 0 18px;">${list(on)}</ul></div></div>
+    ${open && can('MFG', 2) ? `<label class="opt-pick" style="display:inline-flex;">Minutes it took<input id="mo-swap-min" type="number" min="0" step="5" class="small-input" style="width:90px;" value="${s.mins ?? 0}"></label>
+      <button class="act-btn primary" onclick="if (armed(this)) moSwapDone()">Swap done</button>
+      <div class="hint">The new parts leave the stock, the old ones go back on the shelf at what they are worth${s.off.length ? ` (${s.off.map(r => `${esc(r.sku)} ${num(r.val)} ${cur}`).join(', ')})` : ''}, and the order closes.</div>` : ''}
+    ${m.stat === 'CLOSED' ? `<div class="hint">Done. Back in stock: ${s.off.map(r => `${esc(r.sku)}${r.qty === 1 ? '' : ` × ${qtyFmt(r.qty)}`} at ${num(r.val)} ${cur}`).join(', ') || 'nothing'}.</div>` : ''}</div>`;
+}
+
+async function moSwapDone() {
+  const v = document.getElementById('mo-swap-min').value;
+  try {
+    MO_CUR = await api(`/mo/${MO_CUR.id}/swap-done`, 'POST', { minutes: v === '' ? null : parseFloat(v) });
+    renderMo(); moList();
+    setMsg('mo-msg', `${esc(MO_CUR.msku)} is in stock, ready to deliver. It cost ${num(MO_CUR.cost.received_value)} ${esc(MO_CUR.cost.cur || '')}.`, 'ok');
+  } catch (e) { setMsg('mo-msg', esc(e.message), 'err'); }
+}
+
 function renderMo() {
   const m = MO_CUR, box = document.getElementById('mo-detail');
   if (!renderMo.prjLoaded) { renderMo.prjLoaded = true; loadOpenProjects().then(() => MO_CUR && renderMo()); }
@@ -743,7 +765,7 @@ function renderMo() {
     (m.start_past ? ' <span class="flag flag-late" title="Scheduled backward from the due day, the start is already past">start is in the past — the due day cannot be met</span>' : '');
   const set = (id, val, on) => { const e = document.getElementById(id); e.value = val ?? ''; e.disabled = !on; };
   set('mo-qty', m.mqty, draft); set('mo-due', m.mdue, draft); set('mo-start', m.mstart, draft); set('mo-note', m.note, can('MFG', 2));
-  document.getElementById('mo-info').innerHTML = [
+  document.getElementById('mo-info').innerHTML = bikePic(m.pic, 280) + (m.conf ? `<div class="conf" style="font-size:14px; margin-bottom:6px;">${esc(m.conf)}</div>` : '') + [
     `<b>Plant</b> ${esc(m.loc_full)} — ${esc(m.loc_name)}${m.fpick ? ' <span class="hint" style="margin:0;">(picking)</span>' : ''}`,
     `<b>Bill of materials</b> <a href="#" onclick="goToBoms('${esc(m.msku)}'); return false;">rev ${esc(m.bom_rev || '?')}</a>`,
     `<b>Routing</b> ${m.rtg_rev ? `<a href="#" onclick="goToRoutings('${esc(m.msku)}'); return false;">rev ${esc(m.rtg_rev)}</a>` : '<i>none</i>'}`,
@@ -753,12 +775,15 @@ function renderMo() {
     `<b>Department</b>${depHeadSelect('orh', m.id, m.dep_code, m.own, can('MFG', 2) && m.stat !== 'CANCELLED', 'moReload')}`,
     `<b>Received</b> ${qtyFmt(m.received)} of ${qtyFmt(m.mqty)} ${esc(m.uni || '')}`,
     m.cre_code ? `<b>By</b> ${esc(m.cre_code)}` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  if (m.swap) document.getElementById('mo-info').insertAdjacentHTML('beforeend', moSwapHtml(m, open));
+  document.querySelectorAll('.mo-noswap').forEach(x => { x.style.display = m.swap ? 'none' : ''; });
   document.getElementById('mo-save').style.display = can('MFG', 2) && ['DRAFT', 'CONFIRMED', 'PARTIAL'].includes(m.stat) ? '' : 'none';
   const acts = [];
   if (draft) acts.push('<button class="act-btn primary" onclick="moAction(\'release\')">Release</button>');
-  if (m.stat === 'CONFIRMED' && can('MFG', 2)) acts.push('<button class="act-btn" onclick="if (armed(this)) moAction(\'plan\')">Back to planned</button>');
-  if (['DRAFT', 'CONFIRMED'].includes(m.stat) && can('MFG', 3)) acts.push('<button class="act-btn" onclick="if (armed(this)) moAction(\'cancel\')">Cancel the order</button>');
-  if (open && can('MFG', 3)) acts.push('<button class="act-btn" onclick="if (armed(this)) moAction(\'close\')">Close — settle the cost</button>');
+  if (m.swap) acts.push(`<button class="act-btn${open ? ' primary' : ''}" onclick="printDoc('/print/swap/${m.id}')">Print the mechanic's sheet</button>`);
+  if (m.stat === 'CONFIRMED' && can('MFG', 2) && !m.swap) acts.push('<button class="act-btn" onclick="if (armed(this)) moAction(\'plan\')">Back to planned</button>');
+  if ((['DRAFT', 'CONFIRMED'].includes(m.stat) || (m.swap && open)) && can('MFG', 3)) acts.push('<button class="act-btn" onclick="if (armed(this)) moAction(\'cancel\')">Cancel the order</button>');
+  if (open && can('MFG', 3) && !m.swap) acts.push('<button class="act-btn" onclick="if (armed(this)) moAction(\'close\')">Close — settle the cost</button>');
   document.getElementById('mo-actions').innerHTML = acts.join('');
 
   // components
@@ -766,7 +791,7 @@ function renderMo() {
   document.getElementById('mo-comps').innerHTML = m.components.map(c => `<tr>
       <td>${c.line}</td><td><b>${esc(c.sku)}</b></td><td>${esc(c.name)}${c.sub_mo
         ? ` <span class="flag flag-price" title="Made on its own sub-MO">${esc(c.sub_mo)}</span>`
-        : (c.made ? ' <span class="hint" style="margin:0;">made — no sub-MO</span>' : '')}</td><td>${c.opr ?? ''}</td>
+        : (c.made && !m.swap ? ' <span class="hint" style="margin:0;">made — no sub-MO</span>' : '')}</td><td>${c.opr ?? ''}</td>
       <td>${c.fbfl ? '<span class="flag flag-short" title="Consumed automatically when the operation is reported">backflush</span>' : ''}</td>
       <td class="num">${qtyFmt(c.qty)} ${esc(c.uni || '')}</td><td class="num">${c.issued ? qtyFmt(c.issued) : ''}</td>
       <td class="num">${c.in_picking ? qtyFmt(c.in_picking) : ''}${c.at_sub ? ` <span class="flag flag-price" title="Sent to the subcontractor: still ours, issued from there when the operation is reported">${qtyFmt(c.at_sub)} at sub.</span>` : ''}</td>
@@ -775,7 +800,7 @@ function renderMo() {
     || '<tr><td colspan="10" class="empty-msg">No component.</td></tr>';
   const ca = [];
   if (open && left && can('DEL', 2) && m.fpick) ca.push('<button class="act-btn primary" onclick="moPicking()">Picking list for the storeman</button>');
-  if (open && left && can('MFG', 2) && !m.fpick) ca.push('<button class="act-btn primary" onclick="if (armed(this)) moIssue()">Issue the components</button>');
+  if (open && left && can('MFG', 2) && !m.fpick && !m.swap) ca.push('<button class="act-btn primary" onclick="if (armed(this)) moIssue()">Issue the components</button>');
   ca.push(...m.pickings.map(p => `<span class="hint" style="margin:0 6px;">${esc(p.num)} ${esc(p.stat.toLowerCase())}
       <a href="#" onclick="printDoc('/print/picking/${p.id}'); return false;">print</a></span>`));
   document.getElementById('mo-comp-acts').innerHTML = ca.join('');

@@ -46,6 +46,7 @@ class SettingsIn(BaseModel):
     inv_tolp: Optional[str] = None          # three-way match: unit price tolerance %
     inv_tolv: Optional[str] = None          # three-way match: invoice price variance tolerance (amount)
     inv_auto: Optional[bool] = None         # each receipt makes its invoice to receive
+    opt_name: Optional[str] = None          # what this company calls a configured part: Bike, Table… (empty = Configured part)
 
 
 def _set(conn, key, val):
@@ -111,6 +112,11 @@ def save_settings(body: SettingsIn):
             _set(conn, "inv.tolv", _tol(body.inv_tolv, "Invoice variance tolerance"))
         if body.inv_auto is not None:
             _set(conn, "inv.auto", "1" if body.inv_auto else "0")
+        if body.opt_name is not None:
+            name = " ".join(body.opt_name.split())
+            if len(name) > 30:
+                raise HTTPException(400, "The name of a configured part: 30 characters at most")
+            _set(conn, "opt.name", name)
         if body.rpt_screen is not None:
             if not 1 <= body.rpt_screen <= 20000:
                 raise HTTPException(400, "Report lines on screen: between 1 and 20000 — Excel always has every line")

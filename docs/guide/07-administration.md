@@ -8,6 +8,10 @@ profile and can have their own exceptions. Permissions are set per **area**
 - **0** none · **1** read · **2** create and edit · **3** approve / override ·
   **9** administrator.
 
+The workshop, the claims and the bike passport follow the **deliveries** area. Swapping
+parts needs level 2 in Manufacturing, and recording a supplier's credit note from a
+claim needs level 2 in supplier invoices.
+
 Nobody can grant more than they hold, or lock themselves out of the Users
 screen. Access can be restricted to certain locations per user. Passwords are
 hashed; a new user must change theirs at first sign-in.
@@ -22,7 +26,7 @@ is kept (empty = forever).
 
 ## Import
 Parameters > Import: third parties, locations, contacts, parts, supplier prices,
-sales prices, opening stock, reorder rules, replacements, alternatives, bills of
+sales prices, opening stock, reorder rules, replacements, alternatives, part specs, bills of
 materials, routings, cost centres and labour types. Each has a template with a
 Help sheet; the file is checked first (new / update / unchanged / error) and
 only the valid lines are written. Errors come back as a file to fix and re-import.

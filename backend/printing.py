@@ -9,6 +9,7 @@ A draft purchase order prints as a CHECK COPY: a watermark across the page,
 no order number in the title and a footer saying it is not valid for
 ordering — so it can be checked without sending it and undoing it.
 """
+import base64
 from datetime import date
 from html import escape
 
@@ -61,6 +62,8 @@ STYLE = """
  .bar { margin-bottom: 16px; } @media print { .bar { display:none; } body { margin: 12mm; } }
  .wm { position: fixed; top: 38%; left: 0; right: 0; text-align: center; transform: rotate(-24deg);
        font-size: 76px; font-weight: bold; color: rgba(190, 20, 20, 0.16); pointer-events: none; z-index: 9; }
+ .pic { position: relative; margin: 2px auto; break-inside: avoid; }
+ .pic img { position: absolute; inset: 0; width: 100%; } .pic img:first-child { position: static; display: block; }
  .check { color:#b00; font-weight:bold; font-size:16px; margin-bottom:12px; border: 2px solid #b00; padding: 6px 10px; }
 """
 
@@ -541,6 +544,20 @@ def _kit_row(sym, kind, x):
             f'<td colspan=4></td></tr>')
 
 
+def picture_html(layers, width):
+    """The picture of a configuration (partopts.picture), its files inside the page: a stored document needs nothing else."""
+    import website
+    out = []
+    for q in layers or []:
+        p = website.PICS / q["f"]
+        if not p.is_file():
+            return ""                                  # rather none than a bike with a wheel missing
+        kind = {"jpg": "jpeg"}.get(p.suffix[1:], p.suffix[1:])
+        out.append(f'<img alt="" style="transform:translate({q["x"]}%,{q["y"]}%)" src="data:image/{kind};base64,'
+                   f'{base64.b64encode(p.read_bytes()).decode()}">')
+    return f'<div class="pic" style="width:{width}px">{"".join(out)}</div>' if out else ""
+
+
 @router.get("/print/sale/{doc_id}")
 def print_sale(doc_id: int):
     conn = _get_conn()
@@ -569,12 +586,15 @@ def print_sale(doc_id: int):
                         f'<td class=n>{money(sym, l["amount"])}</td></tr>')
             continue
         ref = e(l["sku"]) if l["ltyp"] == "P" else ""
-        name = e(l["part_name"]) if l["ltyp"] == "P" else e(l["txt"] or l["fee_name"])
+        name = e(l["part_name"]) + (f'<br><small>{e(l["conf"])}</small>' if l.get("conf") else "") if l["ltyp"] == "P" else e(l["txt"] or l["fee_name"])
         qty = f'{l["qty"]:g} {e(l["uni"] or "")}' if l["ltyp"] == "P" else f'{l["qty"]:g}'
         rows.append(
             f'<tr><td>{l["line"]}</td><td>{ref}</td><td>{name}</td><td class=n>{qty}</td>'
             f'<td class=n>{money(sym, l["price"] or 0)}</td><td class=n>{(str(round(l["disc"], 2)).rstrip("0").rstrip(".") + "%") if l["disc"] else ""}</td>'
             f'<td class=n>{(l["vrat"] or 0):g}%</td><td class=n>{money(sym, l["amount"])}</td></tr>')
+        img = picture_html(l.get("pic"), 420 if quote else 260)
+        if img:
+            rows.append(f'<tr><td></td><td colspan=7>{img}</td></tr>')
     vat_note = {"EU": "Reverse charge — VAT to be accounted for by the customer.",
                 "EXP": "Export outside the EU — zero-rated."}.get(d["vreg"], "")
     extra = (f"<br>{e(d.get('trd_mail'))}" if d.get('trd_mail') else "") + \
@@ -808,6 +828,115 @@ def print_picking(pkh_id: int):
 <div class="sign"><div>Picked by (name, date)</div><div>Checked by</div></div>"""
     return page(f"{h['num']} — {h['msku'] if mo else h['customer_name']}", body,
                 watermark=None if h["stat"] == "OPEN" else h["stat"])
+
+
+# ═════════════════════════════ Parts swap: the mechanic's sheet ═════════════════════════════
+
+@router.get("/print/swap/{mo_id}")
+def print_swap(mo_id: int):
+    """One page for the workshop: which one, what comes off, what goes on, how long. No prices."""
+    import mo
+    import picking
+    conn = _get_conn()
+    try:
+        d = mo.mo_full(conn, mo_id)
+        w = d["swap"]
+        if not w:
+            raise HTTPException(400, f"{d['num']} is not a parts swap")
+        live = d["stat"] in mo.OPEN
+
+        def bins(sku):
+            have = picking._free_bins(conn, sku, d["own"], d["loc"]) if live else []
+            return ", ".join(b or "no bin" for b, _q in have[:3]) or ("not in stock" if live else "")
+        on = [dict(c, bin=bins(c["sku"])) for c in d["components"] if c["sku"] != w["sku"]]
+        where = bins(w["sku"])
+        title = f"Parts swap {d['num']}"
+    finally:
+        conn.close()
+    tick = "<td style='width:46px;border:1px solid #333;'></td>"
+
+    def table(name, last, rows):
+        return (f"<h3 style='margin:18px 0 4px;'>{name}</h3><table><thead><tr><th>Done</th><th>Ref</th><th>Description</th><th class=n>Qty</th>"
+                f"<th>{last}</th></tr></thead><tbody>" + "".join(
+                    f"<tr>{tick}<td><b>{e(s)}</b></td><td>{e(n)}</td><td class=n>{q:g} {e(u or '')}</td><td>{e(x)}</td></tr>" for s, n, q, u, x in rows)
+                + ("" if rows else "<tr><td colspan=5>Nothing.</td></tr>") + "</tbody></table>")
+    what = "".join(f"<li><b>{e(c['on'])}</b>: {e(c['from'] or 'none')} → <b>{e(c['to'] or 'none')}</b></li>" for c in w["changes"])
+    body = f"""<div class="top">
+ <div><h1>{e(title)}</h1>
+  <div style="margin-top:8px;font-size:17px;"><b>Serial number</b> &nbsp; <b style="font-size:22px;">{e(w['num'] or 'none')}</b></div>
+  <div style="margin-top:6px;"><b>Take</b> {e(w['sku'])} — {e(w['name'])}{' (' + e(where) + ')' if where else ''}</div>
+  <div><b>It becomes</b> {e(d['msku'])} — {e(d['part_name'])}, same serial number</div>
+  <div style="margin-top:6px;"><b>Time</b> {w['mins'] or 0} minutes &nbsp; <b>Due</b> {e(d['mdue'] or '')} &nbsp; <b>Workshop</b> {e(d['loc_full'])} — {e(d['loc_name'])}</div></div>
+ <div class="box"><b>For</b><br>{e(d['so_num'] or 'stock')}{f" line {d['so_line']}<br>{e(d['trd_name'] or '')}" if d['so_num'] else ''}</div>
+</div>
+<ul style="margin:12px 0 0 18px;">{what}</ul>
+{table('Take off', 'Then', [(r['sku'], r['name'], r['qty'], r['uni'], 'back into stock') for r in w['off']])}
+{table('Put on', 'Bin', [(c['sku'], c['name'], c['qty'], c['uni'], c['bin']) for c in on])}
+<div class="notes"><b>When it is finished</b>, press "Swap done" on {e(d['num'])}: the old parts go back into stock and the new reference comes in.</div>
+<div class="sign"><div>Minutes it took, remarks</div><div>Done by (name, date)</div></div>"""
+    return page(f"{d['num']} — {d['msku']}", body, watermark=None if live else d["stat"])
+
+
+# ═════════════════════════════ Workshop report and passport ═════════════════════════════
+
+@router.get("/print/workshop/{job_id}")
+def print_workshop(job_id: int):
+    """For the customer: what was wrong, what was done, what is under warranty and what they pay. Our costs are never on it.
+    Before the job is done it is the sheet that goes with the bike."""
+    import workshop
+    conn = _get_conn()
+    try:
+        d = workshop.full(conn, job_id)
+        own = conn.execute("SELECT code FROM trd WHERE id = ?", (d["own"],)).fetchone()
+        live = d["stat"] in workshop.LIVE
+        fr = Frame(conn, "DL", own["code"], d["trd_code"], "Workshop", d["num"], party_types=("HO", "BT"))
+        sym = currency.symbol_of(conn, d["cur"])
+    finally:
+        conn.close()
+    pays = {"W": "Under warranty", "G": "Free of charge"}
+
+    def row(l):
+        name = l["part_name"] if l["kind"] == "P" else (l["txt"] or l["lab_name"] or "Labour")
+        nums = " ".join(x for x in (f"old {l['onum']}" if l["onum"] else "", f"new {l['nnum']}" if l["nnum"] else "") if x)
+        qty = f"{l['qty']:g} {e(l['uni'] or '')}" if l["kind"] == "P" else f"{l['qty']:g} min"
+        return (f"<tr><td>{e(l['sku'] or '')}</td><td>{e(name)}{'<div style=font-size:11px>Serial number: ' + e(nums) + '</div>' if nums else ''}</td>"
+                f"<td class=n>{qty}</td><td class=n>{money(sym, l['amount']) if l['payer'] == 'C' else pays[l['payer']]}</td></tr>")
+    bike = f"{e(d['part_name'])} ({e(d['sku'])})" if d["sku"] else e(d["bike"] or "")
+    body = f"""<div class="top"><div>{fr.header()}
+  <div style="margin-top:8px;"><b>Bike</b> {bike} {'&nbsp; <b>Serial number</b> ' + e(d['snum']) if d['snum'] else ''}</div>
+  <div><b>{'Planned' if live else 'Finished'}</b> {e((d['dplan'] if live else d['ddone']) or '')} &nbsp; <b>Mechanic</b> {e(d['mech_name'] or '')}</div></div>
+ {fr.party_box("Customer")}</div>
+<div class="notes"><b>Asked:</b> {e(d['fault'] or '')}</div>
+<table><thead><tr><th>Ref</th><th>Description</th><th class=n>Qty</th><th class=n>Excl. VAT</th></tr></thead>
+<tbody>{''.join(row(l) for l in d['lines']) or '<tr><td colspan=4>&nbsp;</td></tr>'}
+<tr><td colspan=3 class=n><b>To pay, excl. VAT</b></td><td class=n><b>{money(sym, d['totals']['customer'])}</b></td></tr></tbody></table>
+<div class="notes" style="min-height:70px;"><b>Work done:</b> {e(d['work'] or '')}</div>
+<div class="sign"><div>Customer (signature, date)</div><div>Mechanic</div></div>
+{fr.below()}"""
+    return page(f"{d['num']} — {d['trd_name']}", body, footer=fr.footer(), watermark="CANCELLED" if d["stat"] == "CANCELLED" else None)
+
+
+@router.get("/print/passport")
+def print_passport(sku: str, num: str):
+    """The bike's papers: its number, what is on it with the serial numbers, and until when each part is covered."""
+    import bikes
+    conn = _get_conn()
+    try:
+        d = bikes.passport(conn, sku, num)
+    finally:
+        conn.close()
+    rows = "".join(f"<tr><td>{e(x['sku'])}</td><td>{e(x['name'])}</td><td class=n>{x['qty']:g}</td><td><b>{e(x['num'] or '')}</b></td>"
+                   f"<td>{e(x['warranty']['until'] or '')}</td></tr>" for x in d["parts"])
+    hist = "".join(f"<tr><td>{e(h['day'] or '')}</td><td>{e(h['doc'])}</td><td>{e(h['what'])}</td></tr>" for h in d["history"])
+    body = f"""<div class="top"><div><h1>Bike passport</h1>
+  <div style="margin-top:8px;font-size:17px;"><b>Serial number</b> &nbsp; <b style="font-size:22px;">{e(d['num'])}</b></div>
+  <div style="margin-top:6px;">{e(d['sku'])} — {e(d['name'])}</div><div style="color:#555;font-size:12px;">{e(d['des'] or '')}</div></div>
+ <div class="box"><b>Delivered</b> {e(d['sold']['ddoc'] if d['sold'] else 'not yet')}<br>{e(d['sold']['name'] if d['sold'] else '')}<br><b>Warranty</b> {e(d['warranty']['why'])}</div></div>
+<h3 style="margin:18px 0 4px;">On the bike</h3>
+<table><thead><tr><th>Ref</th><th>Part</th><th class=n>Qty</th><th>Serial number</th><th>Warranty until</th></tr></thead><tbody>{rows}</tbody></table>
+<h3 style="margin:18px 0 4px;">History</h3>
+<table><thead><tr><th>Day</th><th>Document</th><th></th></tr></thead><tbody>{hist}</tbody></table>"""
+    return page(f"{d['num']} — {d['name']}", body)
 
 
 # ═════════════════════════════ Bill of materials (full tree) ═════════════════════════════

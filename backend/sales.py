@@ -16,10 +16,12 @@ Reserved stock is never stored: it is what open sales order lines still owe
 """
 import contextvars
 from datetime import date, timedelta
+import json
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from core import Day, begin_write
 
 import audit
 import auth
@@ -29,6 +31,7 @@ import projects
 import files
 import landed
 import numbering
+import partopts
 import pricing
 import stock_moves
 import tracking
@@ -60,8 +63,9 @@ def _trd(conn, code: str, role: str):
                      (code,)).fetchone()
     if not t:
         raise HTTPException(404, f"Third party {code} not found")
-    if role not in (t["role"] or ""):
-        raise HTTPException(400, f"{code} does not have role {role}")
+    if not set(role) & set(t["role"] or ""):
+        raise HTTPException(400, f"{code} is a prospect: make a quotation, they become a customer when it is accepted"
+                            if role == "C" and "P" in (t["role"] or "") else f"{code} does not have role {role[0]}")
     if not t["fact"]:
         raise HTTPException(400, f"{t['code']} — {t['name']} is inactive: it cannot be used on a new document")
     return t
@@ -163,7 +167,7 @@ def _full(conn, doc_id: int):
         d["credit"] = credit.status_of(conn, d["trd"])
         d["credit"].update(credit.owed_by(conn, d["trd"]).get(d["trd"], {"owed": 0.0, "overdue": 0.0}))
     lines = conn.execute(
-        "SELECT l.*, p.name AS part_name, p.uni, p.ptyp, p.kmake, lo.full AS loc_full, lo.name AS loc_name, lo.fpick, "
+        "SELECT l.*, p.name AS part_name, CASE WHEN p.mdl IS NOT NULL THEN p.des END AS conf, p.uni, p.ptyp, p.kmake, lo.full AS loc_full, lo.name AS loc_name, lo.fpick, "
         "lb.rate AS lab_rate, lb.code AS lab_code, pj.num AS prj_num, (SELECT code FROM dep WHERE id = l.dep) AS dep_code, "
         "fc.name AS fee_name, COALESCE(v.qty_del, 0) AS qty_del, COALESCE(v.qty_open, 0) AS qty_open, "
         "COALESCE(v.qty_cx, 0) AS qty_cx, COALESCE(v.qty_inv, 0) AS qty_inv, COALESCE(v.qty_to_inv, 0) AS qty_to_inv, "
@@ -178,6 +182,15 @@ def _full(conn, doc_id: int):
     out = []
     for r in lines:
         ln = dict(r)
+        if ln.get("opts"):
+            ln["conf"] = ln["txt"]           # the configuration, shown small under the name
+            if h["type"] == "QO" and h["stat"] in ("DRAFT", "SENT"):
+                ln["fit"] = partopts.fit_of(conn, ln["sku"], json.loads(ln["opts"]))     # on the screen only, never printed
+        if ln["goes"]:                       # a spare for the bike on another line: said, never refused
+            to = next((x for x in lines if x["line"] == ln["goes"] and x["ltyp"] == "P"), None)
+            ln["goes_bad"] = partopts.goes_with(conn, to, ln["sku"]) if to and h["stat"] in ("DRAFT", "SENT", "CONFIRMED") else None
+        if ln["ltyp"] == "P":                # the picture: as sent, or today's
+            ln["pic"] = json.loads(ln["pic"]) if ln["pic"] else partopts.picture_of(conn, ln["sku"], ln["opts"])
         ln["net"] = round(_net(ln), 4) if ln["ltyp"] in ("P", "F") else None
         ln["amount"] = _amount(ln)
         ln["cost"] = ln["margin"] = ln["margin_pct"] = ln["floor"] = None
@@ -191,14 +204,20 @@ def _full(conn, doc_id: int):
         if ln["ltyp"] == "P" and h["type"] == "SO":
             import emergency                       # 5.2: its emergency orders and what is held for it
             ln["emg"] = emergency.line_status(conn, ln["id"])
+            if h["stat"] in ("CONFIRMED", "PARTIAL"):
+                import swaps                       # 1.1: a finished one that a few parts turn into this one
+                ln["swaps"] = swaps.for_line(conn, ln)
         if ln["ltyp"] == "P":
-            _, cost = stock_moves.avg_cost(conn, ln["sku"], h["own"], ln["loc"])
+            _, cost = (None, partopts.cost_of(conn, ln["sku"], json.loads(ln["opts"]), h["cur"], ln["qty"])) if ln.get("opts") else \
+                stock_moves.avg_cost(conn, ln["sku"], h["own"], ln["loc"])
+            if ln.get("opts") and cost is not None:
+                cost = round(cost, 4)
             ln["cost"] = cost
             if cost is not None:
                 ln["margin"] = round(ln["amount"] - cost * ln["qty"], 2)
                 ln["margin_pct"] = round((1 - cost / ln["net"]) * 100, 1) if ln["net"] else None
             b = pricing.bases(conn, ln["sku"], ln["loc"], h["cur"])
-            floor = [x for x in (b["LC"], b["WAP"]) if x is not None]
+            floor = [x for x in (b["LC"], b["WAP"], cost if ln.get("opts") else None) if x is not None]
             ln["floor"] = round(max(floor), 4) if floor else None
             ln["below_cost"] = bool(ln["floor"] is not None and ln["net"] is not None
                                     and ln["net"] < ln["floor"] - 1e-9 and not ln["kit"])
@@ -298,7 +317,7 @@ class SaleCreate(BaseModel):
     customer: str
     loc_id: int                 # the warehouse it ships from
     cref: Optional[str] = None
-    dval: Optional[str] = None
+    dval: Optional[Day] = None
     note: Optional[str] = None
 
 
@@ -306,9 +325,9 @@ class SaleCreate(BaseModel):
 def create_sale(body: SaleCreate, request: Request):
     if body.type not in ("QO", "SO"):
         raise HTTPException(400, "Type must be QO (quotation) or SO (sales order)")
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
-        c = _trd(conn, body.customer.strip(), "C")
+        c = _trd(conn, body.customer.strip(), "CP" if body.type == "QO" else "C")       # a quotation can go to a prospect
         if body.type == "SO":
             credit.check_not_blocked(conn, c["id"], "A new sales order")
         loc = _loc(conn, body.loc_id)
@@ -338,10 +357,22 @@ class SaleLineIn(BaseModel):
     dpct: Optional[float] = None    # D: % of the document
     txt: Optional[str] = None       # F / D / T: description or text
     loc_id: Optional[int] = None
-    dneed: Optional[str] = None
+    dneed: Optional[Day] = None
     kit: Optional[int] = None       # P / F: added to the kit on this line number (an extra)
     prj: Optional[str] = None       # P / F: the project number (PR26-00001); a kit's lines follow it
+    options: Optional[dict] = None  # P: a model with options, its choices {'SIZE': 'L', …} (partopts.py)
+    goes: Optional[int] = None      # P: a part for the bike on this line number (a spare wheel)
     kx: Optional[str] = None        # with kit: I included in the flat rate (no charge) · C charged on top (default)
+
+
+def _goes(conn, doc_id, line_no, me=None):
+    """The line of a bike a part goes with: checked, 0 or empty = none."""
+    if not line_no:
+        return None
+    b = conn.execute("SELECT l.line, l.opts, p.mdl FROM orl l JOIN par p ON p.sku = l.sku WHERE l.orh = ? AND l.line = ? AND l.ltyp = 'P'", (doc_id, line_no)).fetchone()
+    if not b or line_no == me or not (b["opts"] or b["mdl"]):
+        raise HTTPException(400, f"Line {line_no} is not a configured part (a bike) of this document")
+    return line_no
 
 
 def _kit_line(conn, doc_id, line_no):
@@ -403,7 +434,7 @@ def _check_disc(v):
 
 @router.post("/api/sales/{doc_id}/lines", status_code=201)
 def add_line(doc_id: int, body: SaleLineIn, request: Request):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _doc(conn, doc_id)
         trk = audit.order(conn, doc_id).start()
@@ -424,7 +455,7 @@ def add_line(doc_id: int, body: SaleLineIn, request: Request):
         txt = (body.txt or "").strip() or None
         sku = fee = dpct = vcod = vrat = None
         qty, price, disc = 1.0, None, None
-        kit_id = kx = None
+        kit_id = kx = opts = qprice = None
         if body.kit:
             if t not in ("P", "F"):
                 raise HTTPException(400, "Only a part or a fee can be added to a kit")
@@ -439,6 +470,13 @@ def add_line(doc_id: int, body: SaleLineIn, request: Request):
             if not part:
                 raise HTTPException(404, f"Part {sku} not found")
             sku = part["sku"]
+            if body.options or partopts.needs_choices(conn, sku):
+                # a model. Quotation: the choices are kept, no part is made. Order: the line is for their build
+                if h["type"] == "QO":
+                    opts, txt, qprice = partopts.for_quote(conn, sku, body.options or {}, loc_id, h["cur"], h["trd"], body.qty)
+                else:
+                    sku = partopts.build(conn, sku, body.options or {}, auth.me_id(request))
+                    part = conn.execute("SELECT sku, name, vcls, ptyp, kmake, kprc, kprt FROM par WHERE sku = ?", (sku,)).fetchone()
             if kits.is_sales_kit(part):
                 if live:
                     raise HTTPException(400, f"{h['num']} is {h['stat']} — a kit can only be added while the order is a draft")
@@ -450,8 +488,8 @@ def add_line(doc_id: int, body: SaleLineIn, request: Request):
             if body.qty is None or body.qty <= 0:
                 raise HTTPException(400, "Quantity must be above zero")
             qty = round(units.check_qty(conn, sku, body.qty), units.QDEC)
-            price = body.price
-            if price is None:                      # the price proposed on the screen (customer rules, made part on a quote)
+            price = body.price if body.price is not None or not opts else qprice
+            if price is None and not opts:         # the price proposed on the screen (customer rules, made part on a quote)
                 price = pricing.price_for(conn, sku, loc_id, h["cur"], h["trd"], qty=qty, quote=h["type"] == "QO")["price"]
             if price is None and live:
                 raise HTTPException(400, f"No price proposed for {sku} — type the price")
@@ -492,10 +530,12 @@ def add_line(doc_id: int, body: SaleLineIn, request: Request):
             prj_id = conn.execute("SELECT prj FROM orl WHERE id = ?", (kit_id,)).fetchone()[0]
         line = (conn.execute("SELECT MAX(line) FROM orl WHERE orh = ?", (doc_id,)).fetchone()[0] or 0) + 1
         conn.execute(
-            "INSERT INTO orl (orh, line, ltyp, sku, loc, qty, price, disc, fee, txt, dpct, vcod, vrat, dneed, kit, kx, prj) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO orl (orh, line, ltyp, sku, loc, qty, price, disc, fee, txt, dpct, vcod, vrat, dneed, kit, kx, prj, opts, goes) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (doc_id, line, t, sku, loc_id, qty, price, disc, fee, txt, dpct, vcod, vrat,
-             body.dneed if t == "P" else None, kit_id, kx, prj_id))
+             body.dneed if t == "P" else None, kit_id, kx, prj_id, opts, _goes(conn, doc_id, body.goes) if t == "P" else None))
+        if h["stat"] != "DRAFT":                       # added to a document that is out already
+            partopts.freeze_pictures(conn, doc_id)
         _recalc(conn, doc_id)
         conn.commit()
         trk.done()
@@ -514,17 +554,19 @@ class SaleLinePatch(BaseModel):
     disc: Optional[float] = None
     dpct: Optional[float] = None
     txt: Optional[str] = None
-    dneed: Optional[str] = None
+    dneed: Optional[Day] = None
     fshrt: Optional[int] = None      # close the line short
     lost_rsn: Optional[str] = None   # ... and why: what was still owed becomes a lost sale (lostsales.py)
     lost_note: Optional[str] = None
     kx: Optional[str] = None         # an extra on a kit: I included in the flat rate · C charged on top
     prj: Optional[str] = None        # the project number; '' takes the line off its project
+    goes: Optional[int] = None       # the bike's line number it goes with (0 = none)
+    options: Optional[dict] = None   # a quotation line on a model: its new choices (price empty = the one proposed for them)
 
 
 @router.patch("/api/sales/{doc_id}/lines/{line}")
 def update_line(doc_id: int, line: int, body: SaleLinePatch, request: Request):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _doc(conn, doc_id)
         trk = audit.order(conn, doc_id).start()
@@ -567,7 +609,10 @@ def update_line(doc_id: int, line: int, body: SaleLinePatch, request: Request):
         sets, vals = [], []
         # Closing a line short is allowed on a live order: it is how you stop
         # owing a customer something they no longer want.
+        touched = set(getattr(body, "model_fields_set", None) or body.__fields_set__)
         if body.fshrt is not None:
+            if touched & {"qty", "price", "disc", "dpct"}:
+                _editable_or_untouched(conn, h, row)     # closing a line short never opens its price
             sets.append("fshrt = ?"); vals.append(1 if body.fshrt else 0)
             if body.fshrt and not row["fshrt"] and (body.lost_rsn or "").strip() and h["type"] == "SO":
                 import lostsales
@@ -576,14 +621,25 @@ def update_line(doc_id: int, line: int, body: SaleLinePatch, request: Request):
                                      auth.me_id(request))
         elif not _untouched_live(conn, h, row):
             _editable(h)
+        price = body.price
+        if body.options is not None:
+            if not row["opts"]:
+                raise HTTPException(400, f"Line {line} has no options to change" + (
+                    " — on an order its part number is already made: remove the line and add the model again" if h["type"] == "SO" else ""))
+            opts, txt, proposed = partopts.for_quote(conn, row["sku"], body.options, row["loc"], h["cur"], h["trd"], body.qty or row["qty"])
+            price = proposed if price is None else price
+            sets += ["pic = NULL", "opts = ?", "txt = ?", "price = ?"]; vals += [opts, txt, price]
+            price = None
         if body.qty is not None:
             if body.qty <= 0:
                 raise HTTPException(400, "Quantity must be above zero")
             if row["ltyp"] == "P":
                 units.check_qty(conn, row["sku"], body.qty)
             sets.append("qty = ?"); vals.append(round(body.qty, units.QDEC))
-        if body.price is not None:
-            sets.append("price = ?"); vals.append(-abs(body.price) if row["ltyp"] == "D" else body.price)
+        if price is not None:
+            if row["ltyp"] == "D" and not price:
+                raise HTTPException(400, "Type a discount % or an amount")
+            sets.append("price = ?"); vals.append(-abs(price) if row["ltyp"] == "D" else price)
             if row["ltyp"] == "D":
                 sets.append("dpct = NULL")
         if body.disc is not None:
@@ -591,13 +647,23 @@ def update_line(doc_id: int, line: int, body: SaleLinePatch, request: Request):
         if body.dpct is not None and row["ltyp"] == "D":
             if not (0 < body.dpct <= 100):
                 raise HTTPException(400, "A discount % is between 0 and 100")
-            sets.append("dpct = ?"); vals.append(body.dpct)
-        if body.txt is not None:
-            sets.append("txt = ?"); vals.append(body.txt.strip() or None)
+            sets += ["dpct = ?", "price = 0"]; vals.append(body.dpct)
+        if body.txt is not None or body.dpct is not None:
+            txt = (body.txt if body.txt is not None else row["txt"] or "").strip()
+            if row["ltyp"] == "T" and not txt:
+                raise HTTPException(400, "Type the text of the line, or remove it")
+            if row["ltyp"] == "D" and txt in ("", "Discount", f"Discount {row['dpct'] or 0:g}%"):      # our own words follow the figure
+                txt = f"Discount {body.dpct:g}%" if body.dpct is not None else "Discount"
+            if not row["opts"]:                      # there the text is the configuration
+                sets.append("txt = ?"); vals.append(txt or None)
+        if body.goes is not None and row["ltyp"] == "P":
+            sets.append("goes = ?"); vals.append(_goes(conn, doc_id, body.goes, line))
         if body.dneed is not None:
             sets.append("dneed = ?"); vals.append(body.dneed or None)
         if sets:
             conn.execute(f"UPDATE orl SET {', '.join(sets)} WHERE orh = ? AND line = ?", (*vals, doc_id, line))
+        if body.options is not None and h["stat"] != "DRAFT":
+            partopts.freeze_pictures(conn, doc_id)   # the customer's copy shows the new bike
         if flat_kit and not row["kx"] and body.qty is not None:
             kits.respread(conn, flat_kit["id"])
         _recalc(conn, doc_id)
@@ -644,7 +710,7 @@ def _patch_kit(conn, h, row, body, trk):
 
 @router.delete("/api/sales/{doc_id}/lines/{line}")
 def delete_line(doc_id: int, line: int):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _doc(conn, doc_id)
         trk = audit.order(conn, doc_id).start()
@@ -674,7 +740,7 @@ class ActionIn(BaseModel):
 @router.post("/api/sales/{doc_id}/action")
 def sale_action(doc_id: int, body: ActionIn, request: Request):
     """send · accept · reject · confirm · cancel · reopen"""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _doc(conn, doc_id)
         trk = audit.order(conn, doc_id).start()
@@ -683,11 +749,14 @@ def sale_action(doc_id: int, body: ActionIn, request: Request):
         nlines = conn.execute("SELECT COUNT(*) FROM orl WHERE orh = ?", (doc_id,)).fetchone()[0]
 
         if act == "send":
+            if h["type"] != "QO":
+                raise HTTPException(400, "Only a quotation is sent — confirm the sales order")
             if stat != "DRAFT":
                 raise HTTPException(400, f"{h['num']} is already {stat}")
             if not nlines:
                 raise HTTPException(400, "Add at least one line first")
             conn.execute("UPDATE orh SET stat = 'SENT', dsent = ? WHERE id = ?", (auth.now(), doc_id))
+            partopts.freeze_pictures(conn, doc_id)
             files.queue(request, h["type"], doc_id)
 
         elif act == "accept":
@@ -696,6 +765,10 @@ def sale_action(doc_id: int, body: ActionIn, request: Request):
             if stat not in ("DRAFT", "SENT"):
                 raise HTTPException(400, f"This quotation is {stat}")
             credit.check_not_blocked(conn, h["trd"], "Turning the quotation into an order")
+            partopts.freeze_pictures(conn, doc_id)       # accepted from a draft: the order copies it
+            role = conn.execute("SELECT role FROM trd WHERE id = ?", (h["trd"],)).fetchone()["role"]
+            if "C" not in role:                          # the prospect said yes: a customer from now on, same code
+                conn.execute("UPDATE trd SET role = ? WHERE id = ?", ("".join(x for x in "OCSMT" if x in role + "C"), h["trd"]))
             new_id = _quote_to_order(conn, h, request)
             conn.execute("UPDATE orh SET stat = 'ACCEPTED' WHERE id = ?", (doc_id,))
             conn.commit()
@@ -705,7 +778,7 @@ def sale_action(doc_id: int, body: ActionIn, request: Request):
         elif act in ("reject", "expire"):
             if h["type"] != "QO":
                 raise HTTPException(400, f"Only a quotation can be {'rejected' if act == 'reject' else 'expired'}")
-            if act == "expire" and stat not in ("DRAFT", "SENT"):
+            if stat not in ("DRAFT", "SENT"):
                 raise HTTPException(400, f"This quotation is {stat}")
             conn.execute("UPDATE orh SET stat = ? WHERE id = ?", ("REJECTED" if act == "reject" else "EXPIRED", doc_id))
             if (body.lost_rsn or "").strip():
@@ -724,6 +797,7 @@ def sale_action(doc_id: int, body: ActionIn, request: Request):
             import departments
             departments.check_order(conn, doc_id, "Confirming the order")
             conn.execute("UPDATE orh SET stat = 'CONFIRMED', dsent = ? WHERE id = ?", (auth.now(), doc_id))
+            partopts.freeze_pictures(conn, doc_id)
             files.queue(request, "SO", doc_id)
 
         elif act == "unconfirm":
@@ -740,6 +814,8 @@ def sale_action(doc_id: int, body: ActionIn, request: Request):
             conn.execute("UPDATE orh SET stat = 'DRAFT', dsent = NULL WHERE id = ?", (doc_id,))
 
         elif act == "cancel":
+            if stat == "CANCELLED" or (h["type"] == "QO" and stat not in ("DRAFT", "SENT")):
+                raise HTTPException(400, f"{h['num']} is {stat} — it cannot be cancelled")
             if conn.execute("SELECT 1 FROM orh WHERE type = 'PK' AND src = ? AND stat IN ('OPEN','POSTING')", (doc_id,)).fetchone():
                 raise HTTPException(400, f"{h['num']} is on an open picking list — cancel the list first")
             delivered = conn.execute(
@@ -752,6 +828,8 @@ def sale_action(doc_id: int, body: ActionIn, request: Request):
             if stat not in ("CANCELLED", "REJECTED", "EXPIRED"):
                 raise HTTPException(400, f"{h['num']} is {stat} and does not need reopening")
             conn.execute("UPDATE orh SET stat = 'DRAFT' WHERE id = ?", (doc_id,))
+            if h["type"] == "QO":
+                conn.execute("UPDATE orl SET pic = NULL WHERE orh = ?", (doc_id,))      # a draft shows today's picture again
 
         else:
             raise HTTPException(400, f"Unknown action {body.action}")
@@ -784,10 +862,13 @@ def _quote_to_order(conn, quote, request):
         (numbering.next_number(conn, "SO"), quote["trd"], quote["own"], quote["cur"], today(),
          quote["id"], quote["cref"], quote["loc"], quote["vreg"], quote["note"], auth.me_id(request))).lastrowid
     cols = ("line", "ltyp", "sku", "loc", "qty", "price", "disc", "fee", "txt", "dpct", "vcod", "vrat", "dneed",
-            "kx", "kflat", "kprt", "lab", "prj")
+            "kx", "kflat", "kprt", "lab", "prj", "pic", "goes")
     ids = {}
     rows = conn.execute("SELECT * FROM orl WHERE orh = ? ORDER BY ltyp <> 'K', line", (quote["id"],)).fetchall()
     for l in rows:       # kit lines first, so their lines can point to the copy
+        l = dict(l)
+        if l["opts"]:    # a model with choices: accepted, so its build is made now (its name holds the choices)
+            l["sku"], l["txt"] = partopts.build(conn, l["sku"], json.loads(l["opts"]), auth.me_id(request)), None
         ids[l["id"]] = conn.execute(
             f"INSERT INTO orl (orh, kit, {', '.join(cols)}) VALUES (?, ?, {', '.join('?' * len(cols))})",
             (new_id, ids.get(l["kit"]) if l["kit"] else None, *[l[c] for c in cols])).lastrowid
@@ -836,7 +917,7 @@ def availability(sku: str, loc_id: Optional[int] = None):
         rows = []
         for r in conn.execute(sql + " ORDER BY l.full", params):
             d = dict(r)
-            d["available"] = round(d["onhand"] - d["reserved"], 2)
+            d["available"] = round(d["onhand"] - d["reserved"], units.QDEC)
             rows.append(d)
         return rows
     finally:
@@ -929,7 +1010,7 @@ class DeliveryIn(BaseModel):
     rret: Optional[str] = None  # RC: EX exchange (damaged) · WP wrong part · RF refund
     customer: str
     loc_id: int
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
     lines: List[DeliveryLineIn]
     tech: Optional[str] = None      # services: the technician
@@ -956,7 +1037,7 @@ def post_delivery(body: DeliveryIn, request: Request):
     if not lines:
         raise HTTPException(400, "Nothing to deliver")
     ddoc = body.ddoc or today()
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         c = _trd(conn, body.customer.strip(), "C")
         if body.type == "DC":
@@ -965,14 +1046,20 @@ def post_delivery(body: DeliveryIn, request: Request):
         auth.check_loc(request, loc["id"], loc["full"])
         own = _own_of(conn, body.loc_id)
 
-        so_lines = {}
+        so_lines, asked = {}, {}
         for l in lines:
             r = conn.execute("SELECT * FROM v_so_line WHERE id = ?", (l.orl,)).fetchone()
             if not r:
                 raise HTTPException(404, f"Sales order line {l.orl} not found")
-            if body.type == "DC" and l.qty > r["qty_open"] + 1e-9:
+            if r["trd"] != c["id"]:
+                raise HTTPException(400, f"{r['num']} line {r['line']} is not an order of {c['code']}")
+            if r["loc"] != loc["id"]:
+                raise HTTPException(400, f"{r['num']} line {r['line']} does not ship from {loc['full']}")
+            # The same order line can come twice (two bins): what counts is the total.
+            asked[l.orl] = round(asked.get(l.orl, 0) + l.qty, 6)
+            if body.type == "DC" and asked[l.orl] > r["qty_open"] + 1e-9:
                 raise HTTPException(400, f"{r['num']} line {r['line']}: only {r['qty_open']:g} still to deliver")
-            if body.type == "RC" and l.qty > r["qty_del"] + 1e-9:
+            if body.type == "RC" and asked[l.orl] > r["qty_del"] + 1e-9:
                 raise HTTPException(400, f"{r['num']} line {r['line']}: only {r['qty_del']:g} delivered — "
                                          "cannot take more back")
             units.check_qty(conn, r["sku"], l.qty, f"{r['num']} line {r['line']}")
@@ -1071,7 +1158,7 @@ def post_delivery(body: DeliveryIn, request: Request):
                 tracking.record(conn, rl)
             conn.execute("UPDATE mvh SET lnk = ? WHERE id = ?", (repl_id, mvh_id))
 
-        conn.commit()
+        # One transaction to the end: a return is never saved without its credit note.
         sos = sorted({s["so"] for s in so_lines.values()})
         for so in sos:
             _refresh_status(conn, so)

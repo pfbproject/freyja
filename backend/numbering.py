@@ -39,6 +39,8 @@ SEQ_SEEDS = [
     ("PR", "Project", "PR", "YY", 5),
     ("IV", "Intervention", "IV", "YY", 4),
     ("RN", "Equipment rental", "RN", "YY", 4),
+    ("WJ", "Workshop job", "WJ", "YY", 4),
+    ("WC", "Warranty claim", "WC", "YY", 4),
     ("JE", "Journal entry", "JE", "YY", 6),
     ("EX", "Accounting export", "EX", "YY", 4),
     # third party codes: customers and prospects / suppliers, subcontractors and carriers
@@ -78,7 +80,7 @@ def _free(conn, doc, r, dkey, nxt):
                   "PK": ("orh", "num"),
                   "SI": ("inh", "num"), "EI": ("inh", "num"), "CI": ("inh", "num"), "CU": ("inh", "num"),
                   "CN": ("inh", "num"), "CC": ("inh", "num"), "IC": ("cnh", "num"),
-                  "TC": ("trd", "code"), "TS": ("trd", "code"), "PR": ("prj", "num")}.get(doc, ("mvh", "num"))
+                  "TC": ("trd", "code"), "TS": ("trd", "code"), "PR": ("prj", "num"), "WJ": ("wsj", "num"), "WC": ("wcl", "num")}.get(doc, ("mvh", "num"))
     for _ in range(1000):
         num = f"{r['pref']}{dkey}{r['sep']}{nxt:0{r['wid']}d}"
         if not conn.execute(f"SELECT 1 FROM {table} WHERE {col} = ?", (num,)).fetchone():

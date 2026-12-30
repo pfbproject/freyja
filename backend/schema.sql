@@ -33,7 +33,16 @@ CREATE TABLE IF NOT EXISTS par (
     -- Kit (ptyp K, kits.py): its content is its bill of materials, its labour its routing.
     kprt    TEXT,                    -- printed as K the kit line · KC kit + components · C components only (cod dom 'par.kprt'); empty = K
     kprc    TEXT,                    -- priced FLAT at the kit's own price (flat rate) · SUM of its lines (cod dom 'par.kprc'); empty = FLAT
-    kmake   INTEGER NOT NULL DEFAULT 0 CHECK (kmake IN (0,1))   -- made: an order line of the kit becomes a manufacturing order
+    kmake   INTEGER NOT NULL DEFAULT 0 CHECK (kmake IN (0,1)),  -- made: an order line of the kit becomes a manufacturing order
+    -- Build of a model with options (partopts.py): TITRACK-L-RED comes from TITRACK.
+    mdl     TEXT REFERENCES par(sku),   -- the model; empty = an ordinary part
+    opts    TEXT,                       -- the choices made (JSON): read the size here, never in the part number
+    optp    REAL,                       -- what the choices add to the model's price, base currency
+    -- Website (website.py): only what is ticked is ever published, never a component.
+    fweb    INTEGER NOT NULL DEFAULT 0 CHECK (fweb IN (0,1)),   -- sold on the website
+    wwks    INTEGER,                    -- weeks to deliver, shown on the website
+    wpic    TEXT,                       -- its picture (file in data/files/website)
+    wmon    INTEGER                     -- warranty, months (0 = none; empty: a build takes its model's, a part its bike's)
 );
 
 CREATE TABLE IF NOT EXISTS trd (
@@ -314,6 +323,9 @@ CREATE TABLE IF NOT EXISTS orh (
     pmat    REAL, pmach REAL, plab REAL,           -- planned materials / machine / labour
     mvar    REAL,                                  -- variance actual - received, posted at close
     mclo    TEXT,                                  -- closed at, date + time (UTC)
+    sws     TEXT REFERENCES par(sku),              -- MO: a parts swap (swaps.py): the finished build it starts from
+    swn     TEXT,                                  -- … its serial number, which the new reference keeps
+    swm     INTEGER,                               -- … minutes planned
     prj     INTEGER REFERENCES prj(id),            -- MO: the project it is made for (empty = none)
     mpar    INTEGER REFERENCES orh(id),            -- MO: the parent MO it makes a sub-assembly for (empty = none)
     dep     INTEGER REFERENCES dep(id),            -- department (empty = the creator's, set by trigger)
@@ -352,6 +364,7 @@ CREATE TABLE IF NOT EXISTS orl (
     qpk     REAL,                                  -- PK: actually picked (when done)
     opr     INTEGER,                               -- MO: the operation the component is used at
     fbfl    INTEGER NOT NULL DEFAULT 0,            -- MO: backflushed (consumed at the report, not picked)
+    goes    INTEGER,                               -- SO/QO: a part for the bike on this line number (a spare wheel): do they fit?
     mop     INTEGER REFERENCES mop(id),            -- PO fee line SUB: the subcontracted operation it pays for
     kit     INTEGER REFERENCES orl(id),            -- a line of a kit: the kit line (K) it belongs to
     kx      TEXT CHECK (kx IS NULL OR kx IN ('I','C')),  -- added to a kit later: I included in the flat rate (price 0,
@@ -360,6 +373,8 @@ CREATE TABLE IF NOT EXISTS orl (
     kprt    TEXT,                                  -- K: how it prints (frozen from the part: K / KC / C)
     lab     INTEGER REFERENCES lab(id),            -- F labour line of a kit: the labour type (its cost rate)
     prj     INTEGER REFERENCES prj(id),            -- the project it is for (SO / QO / PO lines; empty = none)
+    opts    TEXT,                                  -- QO: the choices of a model with options (JSON); its build is made when accepted
+    pic     TEXT,                                  -- QO / SO: the picture as sent (JSON layers, partopts.picture); empty = today's
     rnt     INTEGER REFERENCES rnt(id),            -- PO fee line RNT / RNX: the equipment rental it pays for
     rmo     INTEGER REFERENCES orh(id),            -- PO fee line RNX (damage, over-usage): the MO it is charged to
     dep     INTEGER REFERENCES dep(id),            -- department (empty = the header's, set by trigger)
@@ -1478,3 +1493,167 @@ CREATE TABLE IF NOT EXISTS mvn (
 );
 CREATE INDEX IF NOT EXISTS idx_mvn_mvl ON mvn(mvl);
 CREATE INDEX IF NOT EXISTS idx_mvn_num ON mvn(num);
+
+-- ═══════════════ Part options ═══════════════
+-- The options of a made part (the model) and what each choice changes in its
+-- bill of materials (partopts.py). Colour is a parameter; the painting is a part.
+CREATE TABLE IF NOT EXISTS opt (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    sku     TEXT NOT NULL REFERENCES par(sku),     -- the model
+    code    TEXT NOT NULL,                         -- SIZE, COLOUR, WHEELS…
+    name    TEXT NOT NULL,
+    freq    INTEGER NOT NULL DEFAULT 1 CHECK (freq IN (0,1)),   -- required: the model is not sold without it
+    sort    INTEGER NOT NULL DEFAULT 0,
+    grp     TEXT,                                  -- heading it is shown under: Frame, Wheels…
+    fsku    INTEGER NOT NULL DEFAULT 0 CHECK (fsku IN (0,1)),   -- its choice goes into the build's part number (one option at most)
+    fname   INTEGER NOT NULL DEFAULT 0 CHECK (fname IN (0,1)),  -- its choice goes into the build's name, after the size
+    fswp    INTEGER NOT NULL DEFAULT 0 CHECK (fswp IN (0,1)),   -- can be changed on a finished build (swaps.py)
+    wmin    INTEGER,                               -- … and the minutes it takes
+    UNIQUE (sku, code)
+);
+CREATE TABLE IF NOT EXISTS opv (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    opt     INTEGER NOT NULL REFERENCES opt(id),
+    code    TEXT NOT NULL,                         -- L, RED, ZIPP
+    name    TEXT NOT NULL,
+    price   REAL NOT NULL DEFAULT 0,               -- added to the model's price, base currency
+    fdef    INTEGER NOT NULL DEFAULT 0 CHECK (fdef IN (0,1)),   -- proposed first
+    fact    INTEGER NOT NULL DEFAULT 1 CHECK (fact IN (0,1)),   -- 0 = no longer offered
+    sort    INTEGER NOT NULL DEFAULT 0,
+    nogo    TEXT,                                  -- does not go with these choices, 'WHL=ZIPP,BAR=FLT'
+    note    TEXT,                                  -- website: a few words, '170 to 180 cm'
+    wks     INTEGER,                               -- website: weeks it adds
+    swa     TEXT,                                  -- website: colour dot, '#c9281e'
+    pics    TEXT,                                  -- website: its pictures (JSON: file, layer, only with)
+    moves   TEXT,                                  -- website: layers it shifts (JSON: from, to, x %, y %): a longer stem
+    UNIQUE (opt, code)
+);
+CREATE TABLE IF NOT EXISTS opl (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    opv     INTEGER NOT NULL REFERENCES opv(id),
+    line    INTEGER NOT NULL,
+    act     TEXT NOT NULL CHECK (act IN ('A','R','X')),   -- A add · R instead of · X leave out
+    sku     TEXT REFERENCES par(sku),              -- A / R: the part that comes in
+    old     TEXT REFERENCES par(sku),              -- R / X: the component of the model it touches
+    qty     REAL CHECK (qty IS NULL OR qty > 0),   -- per piece made; R: empty = the quantity replaced
+    opr     INTEGER,                               -- operation it is used at
+    wth     TEXT,                                  -- only together with another choice, 'SIZE=L'
+    UNIQUE (opv, line)
+);
+CREATE INDEX IF NOT EXISTS idx_opl_sku ON opl(sku);
+
+-- The specs of a part: what it is and what it accepts. The parts of a build are
+-- compared with each other (partspecs.py); nobody writes rules between two parts.
+CREATE TABLE IF NOT EXISTS psp (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    sku     TEXT NOT NULL REFERENCES par(sku),
+    line    INTEGER NOT NULL,
+    act     TEXT NOT NULL CHECK (act IN ('IS','IN','MAX','MIN')),   -- IS what it is · accepts: IN one of · MAX at most · MIN at least
+    spc     TEXT NOT NULL,                         -- data code, cod dom 'par.spc'
+    val     TEXT NOT NULL,                         -- 'DISC' · '12X100; 12X142' · '40'
+    UNIQUE (sku, act, spc)
+);
+CREATE INDEX IF NOT EXISTS idx_par_mdl ON par(mdl);
+
+-- Parts swap (swaps.py): the parts that come off the finished build and go back into stock.
+CREATE TABLE IF NOT EXISTS swr (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    orh     INTEGER NOT NULL REFERENCES orh(id),   -- the manufacturing order (orh.sws filled in)
+    sku     TEXT NOT NULL REFERENCES par(sku),
+    qty     REAL NOT NULL CHECK (qty > 0),
+    val     REAL NOT NULL DEFAULT 0                -- unit value it comes back at: planned, then what was posted
+);
+CREATE INDEX IF NOT EXISTS idx_swr_orh ON swr(orh);
+
+-- Workshop (workshop.py): one bike on the stand, any brand.
+CREATE TABLE IF NOT EXISTS wsj (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    num     TEXT NOT NULL UNIQUE,                  -- WJ26-0001
+    stat    TEXT NOT NULL DEFAULT 'BOOKED' CHECK (stat IN ('BOOKED','IN','WAIT','DONE','OUT','CANCELLED')),
+    trd     INTEGER NOT NULL REFERENCES trd(id),   -- the customer
+    loc     INTEGER NOT NULL REFERENCES loc(id),   -- the workshop: its parts come from this stock
+    sku     TEXT REFERENCES par(sku),              -- one of ours, empty for another brand
+    snum    TEXT,                                  -- its serial number / frame number
+    bike    TEXT,                                  -- another brand: what it is, in words
+    fault   TEXT,                                  -- what the customer says
+    work    TEXT,                                  -- what was found and done
+    dplan   TEXT,                                  -- the day it is planned
+    mech    INTEGER REFERENCES usr(id),            -- the mechanic
+    din     TEXT, ddone TEXT, dout TEXT,           -- on the stand / finished / collected
+    so      INTEGER REFERENCES orh(id),            -- the sales order of what the customer pays
+    cre     INTEGER REFERENCES usr(id),
+    dcre    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_wsj_snum ON wsj(snum);
+CREATE TABLE IF NOT EXISTS wsl (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    wsj     INTEGER NOT NULL REFERENCES wsj(id),
+    line    INTEGER NOT NULL,
+    kind    TEXT NOT NULL CHECK (kind IN ('P','L')),            -- part · labour
+    sku     TEXT REFERENCES par(sku),
+    txt     TEXT,
+    qty     REAL NOT NULL CHECK (qty > 0),         -- pieces · minutes
+    price   REAL,                                  -- per piece · per hour, without VAT
+    payer   TEXT NOT NULL DEFAULT 'C' CHECK (payer IN ('C','W','G')),   -- customer · warranty · goodwill
+    osku    TEXT REFERENCES par(sku),              -- the part it replaces on the bike
+    onum    TEXT,                                  -- … its serial number
+    nnum    TEXT,                                  -- serial number of the new one
+    lab     INTEGER REFERENCES lab(id),
+    val     REAL,                                  -- unit cost, frozen when the job is done
+    UNIQUE (wsj, line)
+);
+-- Warranty claims on the suppliers.
+CREATE TABLE IF NOT EXISTS wcl (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    num     TEXT NOT NULL UNIQUE,                  -- WC26-0001
+    wsj     INTEGER NOT NULL REFERENCES wsj(id),
+    wsl     INTEGER NOT NULL REFERENCES wsl(id),
+    trd     INTEGER NOT NULL REFERENCES trd(id),   -- the supplier
+    sku     TEXT NOT NULL REFERENCES par(sku),     -- the part that failed
+    qty     REAL NOT NULL,
+    snum    TEXT,
+    stat    TEXT NOT NULL DEFAULT 'OPEN' CHECK (stat IN ('OPEN','SENT','ACCEPTED','REFUSED')),
+    apart   REAL, alab REAL,                       -- asked: the part, the labour (base currency)
+    rpart   REAL, rlab REAL, rqty REAL,            -- given: credit for the part, money for the labour, replacement pieces
+    rval    REAL,                                  -- what the replacement pieces are worth
+    mvh     INTEGER REFERENCES mvh(id),            -- the movement that brought them in
+    cn      INTEGER REFERENCES inh(id),            -- the supplier's credit note made from it
+    ref     TEXT, rsn TEXT,
+    dsent   TEXT, dres TEXT,
+    cre     INTEGER REFERENCES usr(id),
+    dcre    TEXT
+);
+-- Passport (bikes.py): what was fitted on, taken off, or noted on a numbered piece after it was made.
+CREATE TABLE IF NOT EXISTS bfe (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    sku     TEXT REFERENCES par(sku),              -- the bike (empty = another brand)
+    num     TEXT NOT NULL,
+    act     TEXT NOT NULL CHECK (act IN ('FIT','OFF','NUM')),   -- NUM: the serial number of a part already on it
+    part    TEXT NOT NULL REFERENCES par(sku),
+    qty     REAL NOT NULL DEFAULT 1,
+    pnum    TEXT,
+    ddoc    TEXT NOT NULL,
+    wsj     INTEGER REFERENCES wsj(id),
+    cre     INTEGER REFERENCES usr(id),
+    dcre    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bfe_num ON bfe(num);
+
+-- Requests collected from the website (website.py), waiting for somebody to turn
+-- them into a quotation. Once handled, the personal details are cleared here.
+CREATE TABLE IF NOT EXISTS web (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    rid     TEXT NOT NULL UNIQUE,                  -- its id on the website: collected twice = kept once
+    dcre    TEXT NOT NULL,                         -- sent at (UTC)
+    sku     TEXT NOT NULL,                         -- the model asked for
+    opts    TEXT,                                  -- its choices (JSON)
+    price   REAL,                                  -- the price the customer saw
+    cur     TEXT,
+    name    TEXT,
+    mail    TEXT,
+    note    TEXT,
+    stat    TEXT NOT NULL DEFAULT 'NEW' CHECK (stat IN ('NEW','QUOTED','DISMISSED')),
+    orh     INTEGER REFERENCES orh(id),            -- the quotation it became
+    fauto   INTEGER NOT NULL DEFAULT 0 CHECK (fauto IN (0,1)),  -- ... made without a click
+    why     TEXT                                   -- NEW: why it waits for a person although quotations are automatic
+);

@@ -46,7 +46,7 @@ import audit
 import auth
 import currency
 import numbering
-from core import get_conn
+from core import get_conn, Day, begin_write
 
 router = APIRouter()
 
@@ -296,8 +296,8 @@ class PrjIn(BaseModel):
     name: Optional[str] = None
     customer: Optional[str] = None     # third party code; '' = none
     est: Optional[float] = None
-    dstart: Optional[str] = None
-    dend: Optional[str] = None
+    dstart: Optional[Day] = None
+    dend: Optional[Day] = None
     note: Optional[str] = None
     stat: Optional[str] = None         # PATCH: OPEN / CLOSED / CANCELLED
     clear: list = []                   # PATCH: est / dstart / dend / note / customer to empty
@@ -320,7 +320,7 @@ def create_project(body: PrjIn, request: Request):
         raise HTTPException(400, "A project needs a name")
     if body.est is not None and body.est < 0:
         raise HTTPException(400, "An estimate cannot be negative")
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         with audit.track(conn, "prj", key=("num",)):
             pid = conn.execute(
@@ -389,7 +389,7 @@ def project_xlsx(num: str):
 
 @router.patch("/api/projects/{num}")
 def update_project(num: str, body: PrjIn):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         p = find(conn, num)
         sets, vals = [], []

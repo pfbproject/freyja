@@ -176,10 +176,13 @@ CODE_DOMAINS = [
     ("ctc.role", "Contact roles", "Buyer, accounts, logistics…", 48),
     ("ctc.doc", "Documents sent", "Documents a contact can receive by email", 49),
     ("ctc.gbas", "GDPR bases", "Why a contact's personal data is kept", 50),
+    ("par.spc", "Specs", "What parts are compared on (Parts > Specs): rim depth, brake, axle… Put the unit in the name", 51),
 ]
 
 # Codes: dom, code, name, description, sort, num, ref
 CODE_SEEDS = [
+    *[("par.spc", c, n, None, i, None, None) for i, (c, n) in enumerate([
+        ("DIAM", "Diameter (mm)"), ("WIDTH", "Width (mm)"), ("LENGTH", "Length (mm)"), ("WEIGHT", "Weight (kg)")], start=1)],
     *[("ctry", c, n, None, i, None, None) for i, (c, n) in enumerate([
         ("IE", "Ireland"), ("FR", "France"), ("BE", "Belgium"), ("GB", "United Kingdom"), ("NL", "Netherlands"),
         ("LU", "Luxembourg"), ("DE", "Germany"), ("ES", "Spain"), ("PT", "Portugal"), ("IT", "Italy"),

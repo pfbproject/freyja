@@ -6,6 +6,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
+from core import begin_write
 
 import lookalike
 import partyspec
@@ -100,7 +101,7 @@ class BrandSupplierIn(BaseModel):
 @router.post("/api/third-parties/{code}/brands", status_code=201)
 def add_brand_supplier(code: str, body: BrandSupplierIn):
     """This supplier carries a brand: as its default supplier, or as another one."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         if not conn.execute("SELECT 1 FROM trd WHERE code = ?", (code,)).fetchone():
             raise HTTPException(404, f"Third party {code} not found")
@@ -124,7 +125,7 @@ def add_brand_supplier(code: str, body: BrandSupplierIn):
 @router.patch("/api/third-parties/{code}/brands/{brd}")
 def update_brand_supplier(code: str, brd: str, body: BrandSupplierIn):
     """Make this supplier the brand's default (fdef 1), or just another supplier (fdef 0)."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         [tid] = check_brand_suppliers(conn, [code])
         brd = brd.upper()
@@ -143,7 +144,7 @@ def update_brand_supplier(code: str, brd: str, body: BrandSupplierIn):
 
 @router.delete("/api/third-parties/{code}/brands/{brd}")
 def delete_brand_supplier(code: str, brd: str):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         t = conn.execute("SELECT id FROM trd WHERE code = ?", (code,)).fetchone()
         if not t:
@@ -423,7 +424,7 @@ def create_third_party(body: ThirdPartyCreate):
     if len(lcodes) != len(set(lcodes)):
         raise HTTPException(400, "Duplicate location codes")
 
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         ex = body.model_extra or {}
         check_duplicates(conn, name, body.vatn, body.mail, ex.get("iban"), confirmed=body.not_duplicate)
@@ -500,7 +501,7 @@ class ThirdPartyUpdate(BaseModel):
 @router.patch("/api/third-parties/{code}")
 def update_third_party(code: str, body: ThirdPartyUpdate):
     """Edit name, roles, lead time, email, coefficient. The code never changes."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         current = _load_third_party(conn, code)
         trk = audit.party(conn, code).start()
@@ -555,7 +556,7 @@ def add_location(code: str, body: LocationIn):
     lcode = body.code.strip()
     if not lcode:
         raise HTTPException(400, "Location code is required")
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         trd = _load_third_party(conn, code)
         _check_loc_type(conn, body.type)
@@ -598,7 +599,7 @@ def delete_third_party(code: str):
     """Delete a third party and its locations — only while nothing references it.
     Once it has been used, set it inactive instead (fact = 0): its history stays
     readable and it disappears from the pickers for new documents."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         t = _load_third_party(conn, code)
         trk = audit.party(conn, code).start()
@@ -632,7 +633,7 @@ class LocationUpdate(BaseModel):
 @router.patch("/api/third-parties/{code}/locations/{lcode}")
 def update_location(code: str, lcode: str, body: LocationUpdate):
     """Edit a location's name, type or currency. Its code is not editable."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         trd = _load_third_party(conn, code)
         trk = audit.party(conn, code).start()
@@ -720,7 +721,7 @@ def _one_main(conn, trd_id, ctc_id):
 
 @router.post("/api/third-parties/{code}/contacts", status_code=201)
 def add_contact(code: str, body: ContactIn):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         t = _load_third_party(conn, code)
         trk = audit.party(conn, code).start()
@@ -746,7 +747,7 @@ def _contact(conn, ctc_id):
 
 @router.patch("/api/contacts/{ctc_id}")
 def update_contact(ctc_id: int, body: ContactIn):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _contact(conn, ctc_id)
         trk = audit.party(conn, r["code"]).start()
@@ -765,7 +766,7 @@ def update_contact(ctc_id: int, body: ContactIn):
 @router.delete("/api/contacts/{ctc_id}")
 def delete_contact(ctc_id: int):
     """GDPR erasure too: the person's data is removed, nothing else points at it."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _contact(conn, ctc_id)
         trk = audit.party(conn, r["code"]).start()

@@ -10,7 +10,7 @@ Set a rule per part and location (Parts > Reorder rules):
 - **60** — **DDMRP** buffer (below).
 
 ## Stock reordering
-Stock > Reordering: pick the warehouses and run it. It looks at stock, what is
+Purchase > Stock reordering: pick the warehouses and run it. It looks at stock, what is
 on order and draft orders, and proposes quantities, rounded to the supplier's
 minimum and multiple. Tick lines to create draft POs (grouped by supplier) or
 planned manufacturing orders.

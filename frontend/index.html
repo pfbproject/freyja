@@ -163,6 +163,8 @@
     <div class="tab-btn" id="tab-btn-lot" onclick="switchTab('lot')" style="display:none;">Lots / serials</div>
     <div class="tab-btn" id="tab-btn-mov" onclick="switchTab('mov')">Movements</div>
     <div class="tab-btn" id="tab-btn-rpl" onclick="switchTab('rpl')">Replacements</div>
+    <div class="tab-btn" id="tab-btn-opt" onclick="switchTab('opt')">Options</div>
+    <div class="tab-btn" id="tab-btn-spc" onclick="switchTab('spc')">Specs</div>
     <div class="tab-btn" id="tab-btn-alt" onclick="switchTab('alt')">Alternatives</div>
     <div class="tab-btn" id="tab-btn-lost" onclick="switchTab('lost')">Lost sales</div>
     <div class="tab-btn" id="tab-btn-doc" onclick="switchTab('doc')">Documents</div>
@@ -251,6 +253,8 @@
         <div class="info-field"><label>Traceability</label>
           <select id="info-trk" title="Numbers carried on every movement of the part"><option value="">None</option>
             <option value="L">Lot number</option><option value="S">Serial number</option></select></div>
+        <div class="info-field"><label>Warranty (months)</label>
+          <input id="info-wmon" type="number" min="0" max="1200" step="1" placeholder="none said" title="From the day it is delivered. 0 = none. Empty on a part = the same as the bike it is on."></div>
       </div>
       <div class="info-row" id="info-kit-row" style="display:none;">
         <div class="info-field"><label>Kit pricing</label>
@@ -428,6 +432,27 @@
       <div id="rpl-msg" class="msg"></div>
       <div class="hint">Nothing is deleted: a replacement undone or replaced again is closed and stays here. A replaced
         part is never proposed by the reorder; two-way, its stock and orders count on the part that replaces it.</div>
+    </div>
+
+    <div id="tab-opt" class="tab-content">
+      <div id="opt-box"><p class="empty-msg">Look up a part first.</p></div>
+      <div id="opt-msg" class="msg"></div>
+      <div id="opt-try"></div>
+      <div id="opt-builds"></div>
+      <div class="hint">An option (size, colour, wheels) is a parameter; each choice points to the parts it adds, swaps or
+        leaves out of the bill of materials: Colour Red adds the painting, Wheels Zipp uses them instead of the standard ones.
+        On a sales order, the choices give a <b>build</b> with its own part number (model, size, counter: TITRACK-M001), bill of
+        materials, stock and cost; the same choices give the same build again. A quotation only keeps the choices: the build
+        is made when it is accepted.</div>
+    </div>
+
+    <div id="tab-spc" class="tab-content">
+      <div id="spc-box"><p class="empty-msg">Look up a part first.</p></div>
+      <div id="spc-msg" class="msg"></div>
+      <div class="hint">Freyja compares the parts of a build: what one accepts with what the others are. A mudguard that accepts
+        a rim depth of 40 at most is greyed out on the website when 60 mm wheels are chosen, and refused on a quotation. You only
+        describe each part once: a new wheel needs its own specs, no rule against every mudguard. A spec nobody filled in blocks
+        nothing: the quotation says it could not be checked. Several values go on one line: <b>12X100; 12X142</b>.</div>
     </div>
 
     <div id="tab-alt" class="tab-content">
@@ -1293,8 +1318,8 @@
       <div id="mo-subs-acts" style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
     </div>
 
-    <h4 style="margin:16px 0 4px;">Operations</h4>
-    <table class="stock-table" data-plain>
+    <h4 class="mo-noswap" style="margin:16px 0 4px;">Operations</h4>
+    <table class="stock-table mo-noswap" data-plain>
       <thead><tr><th style="width:5%;">Op</th><th>Name</th><th style="width:9%;">Cost centre</th><th style="width:17%;">Planned</th>
         <th class="num" style="width:8%;">Good</th><th class="num" style="width:11%;" title="Done / planned">Machine h</th>
         <th class="num" style="width:11%;" title="Done / planned">Labour h</th><th style="width:12%;">Labour</th><th style="width:12%;"></th></tr></thead>
@@ -2453,6 +2478,16 @@
         usual ones on this computer (buttons above). Nothing is signed in from Freyja — the cloud app does the upload.</div>
       <div id="bak-msg" class="msg"></div>
 
+      <h3 style="margin-top:26px;">Configured parts</h3>
+      <div class="field-row">
+        <div class="field" style="max-width:60%;"><label>We call them</label>
+          <input id="cfg-opt-name" type="text" maxlength="30" style="max-width:220px;" placeholder="Configured part"></div>
+        <button class="act-btn" onclick="saveSettings()">Save</button>
+      </div>
+      <div class="hint">A part with options (Parts &gt; Options) is sold with its choices, on its own kind of line in quotations and
+        sales orders. Give it the name your team uses: Bike, Table, Door…</div>
+      <div id="cfg-opt-msg" class="msg"></div>
+
       <h3 style="margin-top:26px;">Supplier coefficient</h3>
       <div class="field-row">
         <div class="field" style="max-width:60%;"><label>Based on the last</label>
@@ -2653,6 +2688,7 @@
         <b>Add line:</b>
         <select id="sl-type" class="small-input" onchange="onSaleLineType()" title="Line type">
           <option value="P">P — Part</option>
+          <option value="B" hidden disabled>B — Configured part</option>
           <option value="S">S — Service</option>
           <option value="F">F — Fee</option>
           <option value="D">D — Discount</option>
@@ -2676,8 +2712,12 @@
         <select id="sl-kit" class="small-input sl-P sl-F" title="Add it to a kit of this document (an extra on the job)" style="display:none;"></select>
         <select id="sl-kx" class="small-input sl-P sl-F" title="An extra on a kit: charged on top, or included in the flat rate (no charge — its cost still counts)" style="display:none;">
           <option value="C">charged on top</option><option value="I">included in the flat rate</option></select>
+        <select id="sl-goes" class="small-input sl-P" title="A spare for a bike of this document: Freyja checks that it fits" style="display:none;"></select>
         <button id="sl-add-btn" class="act-btn" onclick="addSaleLine()">+ Add</button>
         <button class="act-btn" onclick="saleImportList()" title="Paste a list of parts or upload an Excel / CSV">Import list…</button>
+        <div id="sl-models" class="opt-models" style="display:none;"></div>
+        <div id="sl-stock" style="flex-basis:100%;"></div>
+        <span id="sl-opts" data-sku=""></span>
         <span id="sl-avail" class="hint" style="margin:0;"></span>
       </div>
       <div id="sal-picking"></div>
@@ -2902,6 +2942,67 @@
       a service bought (part type S) when received; a fee on a PO once goods arrived on it; a stock part when it is delivered on the project
       (bought on the project, it is only committed until received); a part made by one of its own manufacturing orders is never counted again when delivered.
       <b>Forecast</b> = actual + whatever is bigger: what is still committed or what is left of the estimate. Amounts in the base currency.</div>
+  </div>
+</div>
+
+<div id="screen-web" class="screen">
+  <div class="app-header">
+    <h1>Freyja</h1>
+    <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
+  </div>
+  <div class="badge">Website</div>
+  <div class="tab-panel" style="border-radius:6px;">
+    <div id="web-msg" class="msg" style="margin-top:0;"></div>
+    <div id="web-body"></div>
+  </div>
+</div>
+
+<div id="screen-wsj" class="screen">
+  <div class="app-header">
+    <h1>Freyja</h1>
+    <button class="back-btn" onclick="showScreen('screen-welcome')">&#8592;</button>
+  </div>
+  <div class="badge">Workshop</div>
+  <div class="tab-panel" style="border-radius:6px;">
+    <div class="tabs" style="margin-bottom:10px;">
+      <div class="tab-btn active" id="ws-tab-btn-jobs" onclick="wsTab('jobs')">Jobs</div>
+      <div class="tab-btn" id="ws-tab-btn-plan" onclick="wsTab('plan')">Planning</div>
+      <div class="tab-btn" id="ws-tab-btn-claims" onclick="wsTab('claims')">Warranty claims</div>
+      <div class="tab-btn" id="ws-tab-btn-pass" onclick="wsTab('pass')">Bike passport</div>
+    </div>
+    <div id="ws-tab-jobs">
+      <div class="field-row" style="align-items:flex-end;">
+        <div class="field"><label>Status</label><select id="ws-f-stat" class="searchable" onchange="wsList()"><option value="OPEN">Not collected yet</option><option value="BOOKED">Booked</option>
+          <option value="IN">On the stand</option><option value="WAIT">Waiting for parts</option><option value="DONE">Finished</option><option value="OUT">Collected</option><option value="ALL">All</option></select></div>
+        <div class="field"><label>Find</label><input id="ws-f-q" type="text" class="searchable" placeholder="number, bike or customer" onkeydown="if (event.key === 'Enter') wsList()"></div>
+        <button class="act-btn" onclick="wsList()">Search</button>
+        <button class="act-btn primary" id="ws-new-btn" onclick="wsNew()">+ New job</button>
+      </div>
+      <table class="stock-table" data-plain><thead><tr><th style="width:10%;">Job</th><th style="width:11%;">Status</th><th>Bike</th><th style="width:15%;">Customer</th><th style="width:22%;">What is wrong</th>
+        <th style="width:11%;">Day</th><th style="width:9%;">Mechanic</th><th class="num" style="width:7%;">Labour</th></tr></thead><tbody id="ws-list"></tbody></table>
+      <div id="ws-detail" class="tab-panel" style="display:none; margin-top:14px; border-radius:6px;"></div>
+    </div>
+    <div id="ws-tab-plan" style="display:none;">
+      <div class="field-row" style="align-items:flex-end;"><button class="act-btn" onclick="wsPlanMove(-7)" aria-label="Seven days earlier">&larr;</button>
+        <div class="field"><label>From</label><input id="ws-p-from" type="date" class="searchable" style="max-width:170px;" onchange="wsPlan()"></div>
+        <button class="act-btn" onclick="wsPlanMove(7)" aria-label="Seven days later">&rarr;</button></div>
+      <div id="ws-plan"></div>
+      <div class="hint">The minutes a mechanic has come from the first labour type: its hours a day, its days, and the closed days of the calendar (Manufacturing &gt; Cost centres &amp; labour).</div>
+    </div>
+    <div id="ws-tab-claims" style="display:none;">
+      <div class="field-row" style="align-items:flex-end;">
+        <div class="field"><label>Status</label><select id="ws-c-stat" class="searchable" onchange="wsClaims()"><option value="OPEN">Waiting for an answer</option><option value="ACCEPTED">Accepted</option><option value="REFUSED">Refused</option><option value="ALL">All</option></select></div>
+        <div class="field"><label>Find</label><input id="ws-c-q" type="text" class="searchable" placeholder="claim, supplier, part or serial number" onkeydown="if (event.key === 'Enter') wsClaims()"></div>
+        <button class="act-btn" onclick="wsClaims()">Search</button></div>
+      <div id="ws-claims"></div>
+    </div>
+    <div id="ws-tab-pass" style="display:none;">
+      <div class="field-row" style="align-items:flex-end;"><div class="field"><label>Find</label><input id="ws-b-q" type="text" class="searchable" placeholder="serial number, bike or customer" onkeydown="if (event.key === 'Enter') wsFind()"></div>
+        <button class="act-btn" onclick="wsFind()">Search</button></div>
+      <table class="stock-table" data-plain><thead><tr><th style="width:18%;">Serial number</th><th>Bike</th><th style="width:20%;">Customer</th><th style="width:12%;">Delivered</th><th style="width:18%;">Warranty</th></tr></thead><tbody id="ws-bikes"></tbody></table>
+      <div id="ws-pass" style="margin-top:14px;"></div>
+    </div>
+    <div id="ws-msg" class="msg"></div>
   </div>
 </div>
 
@@ -3463,6 +3564,9 @@
 <script src="/static/js/picking.js"></script>
 <script src="/static/js/replacements.js"></script>
 <script src="/static/js/alternatives.js"></script>
+<script src="/static/js/options.js"></script>
+<script src="/static/js/specs.js"></script>
+<script src="/static/js/website.js"></script>
 <script src="/static/js/lostsales.js"></script>
 <script src="/static/js/emergency.js"></script>
 <script src="/static/js/pricefile.js"></script>
@@ -3474,6 +3578,7 @@
 <script src="/static/js/sop.js"></script>
 <script src="/static/js/trace.js"></script>
 <script src="/static/js/backups.js"></script>
+<script src="/static/js/workshop.js"></script>
 <script src="/static/js/firstrun.js"></script>
 <script src="/static/js/rating.js"></script>
 <script src="/static/js/freyja.js"></script>

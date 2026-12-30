@@ -3,7 +3,7 @@
 
 // Bumped with the backend. If the two disagree the browser is running files
 // from before an update, so it asks for a reload rather than misbehaving.
-const UI_VERSION = '1.0.0';
+const UI_VERSION = '1.1.0';
 
 async function checkVersion() {
   try {

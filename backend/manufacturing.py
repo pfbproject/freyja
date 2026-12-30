@@ -36,7 +36,7 @@ import audit
 import auth
 import currency
 import pricing
-from core import get_conn
+from core import get_conn, Day, check_day
 
 router = APIRouter()
 
@@ -354,8 +354,8 @@ def _check_overlap(conn, b, dfrom, dto, table="bom"):
 class BomIn(BaseModel):
     sku: Optional[str] = None          # create: the part made
     rev: Optional[str] = None          # create / copy: empty = next letter
-    dfrom: Optional[str] = None
-    dto: Optional[str] = None
+    dfrom: Optional[Day] = None
+    dto: Optional[Day] = None
     qty: Optional[float] = None
     note: Optional[str] = None
     clear: List[str] = []              # dfrom / dto / note to empty
@@ -599,7 +599,7 @@ class LabIn(BaseModel):
 
 class CalIn(BaseModel):
     dfrom: str
-    dto: Optional[str] = None
+    dto: Optional[Day] = None
     ccn: Optional[str] = None          # cost centre code (empty = every one)
     lab: Optional[str] = None          # labour type code (empty = every one)
     hours: float = 0
@@ -790,7 +790,7 @@ def capacity(start: Optional[str] = None, weeks: int = 8):
     """Hours available per week, per cost centre and per labour type (the load comes with the orders)."""
     from datetime import timedelta
     weeks = max(1, min(weeks, 78))
-    d0 = date.fromisoformat(start) if start else date.today()
+    d0 = date.fromisoformat(check_day(start)) if start else date.today()
     d0 = d0 - timedelta(days=d0.weekday())                  # Monday
     conn = get_conn()
     try:
@@ -949,8 +949,8 @@ def _rtg(conn, rtg_id):
 class RtgIn(BaseModel):
     sku: Optional[str] = None
     rev: Optional[str] = None
-    dfrom: Optional[str] = None
-    dto: Optional[str] = None
+    dfrom: Optional[Day] = None
+    dto: Optional[Day] = None
     note: Optional[str] = None
     clear: List[str] = []
 

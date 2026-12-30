@@ -12,7 +12,7 @@
 ; An uninstall removes everything else: program, start-up entries, firewall rule, certificate.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 
 [Setup]

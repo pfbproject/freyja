@@ -22,6 +22,19 @@ from core import DB_PATH
 
 # Columns added after v2 (ALTER TABLE ... ADD COLUMN). New ones go at the end.
 UPGRADE_COLUMNS = [
+    ("par", "mdl", "TEXT REFERENCES par(sku)"),                            # 1.1 part options
+    ("par", "opts", "TEXT"),
+    ("par", "optp", "REAL"),
+    ("par", "fweb", "INTEGER NOT NULL DEFAULT 0 CHECK (fweb IN (0,1))"),    # 1.1 website
+    ("par", "wwks", "INTEGER"), ("par", "wpic", "TEXT"),
+    ("opt", "grp", "TEXT"), ("opt", "fsku", "INTEGER NOT NULL DEFAULT 0 CHECK (fsku IN (0,1))"),
+    *[("opv", c, d) for c, d in (("nogo", "TEXT"), ("note", "TEXT"), ("wks", "INTEGER"), ("swa", "TEXT"), ("pics", "TEXT"))],
+    ("orl", "opts", "TEXT"), ("opt", "fname", "INTEGER NOT NULL DEFAULT 0 CHECK (fname IN (0,1))"), ("opv", "moves", "TEXT"),
+    ("opt", "fswp", "INTEGER NOT NULL DEFAULT 0 CHECK (fswp IN (0,1))"), ("opt", "wmin", "INTEGER"),   # 1.1 parts swaps
+    ("orl", "goes", "INTEGER"),
+    ("par", "wmon", "INTEGER"),                                            # 1.1 warranty months
+    ("orh", "sws", "TEXT REFERENCES par(sku)"), ("orh", "swn", "TEXT"), ("orh", "swm", "INTEGER"),
+    ("orl", "pic", "TEXT"), ("web", "why", "TEXT"), ("web", "fauto", "INTEGER NOT NULL DEFAULT 0 CHECK (fauto IN (0,1))"),
     ("par", "afam", "TEXT"),                                              # 4.9 finance: account families
     ("cod", "afam", "TEXT"),                                              # fee types / cost types
     ("lab", "afam", "TEXT"),
@@ -925,6 +938,8 @@ def run():
         # ABC levels typed in lower case ('a', 'd') are the same levels as 'A', 'D'.
         conn.execute("UPDATE par SET lvl = UPPER(TRIM(lvl)) WHERE lvl IS NOT NULL AND lvl <> UPPER(TRIM(lvl))")
         conn.execute("UPDATE par SET lvl = NULL WHERE lvl = ''")
+        import partopts                                   # 1.1: builds first named with their whole configuration
+        partopts.rename_builds(conn)
         # Views hold no data: recreate them so they always match this code.
         conn.executescript((Path(__file__).resolve().parent / "views.sql").read_text(encoding="utf-8"))
         # Real costs already allocated but not yet carried into stock / margins.

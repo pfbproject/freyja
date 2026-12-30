@@ -26,7 +26,7 @@ from pydantic import BaseModel
 import audit
 import auth
 import units
-from core import get_conn, resolve_sku, wildcard_to_sql
+from core import get_conn, resolve_sku, wildcard_to_sql, Day, begin_write
 
 router = APIRouter()
 
@@ -174,13 +174,13 @@ class LostIn(BaseModel):
     customer: Optional[str] = None
     rsn: str
     note: Optional[str] = None
-    dlost: Optional[str] = None
+    dlost: Optional[Day] = None
     price: Optional[float] = None
 
 
 @router.post("/api/lost-sales", status_code=201)
 def add_lost(body: LostIn, request: Request):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         auth.check_loc(request, body.loc_id)
         trd = None
@@ -210,7 +210,7 @@ def add_lost(body: LostIn, request: Request):
 @router.delete("/api/lost-sales/{lid}")
 def delete_lost(lid: int):
     """Typed by mistake."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         if not conn.execute("SELECT 1 FROM lsl WHERE id = ?", (lid,)).fetchone():
             raise HTTPException(404, "Lost sale not found")

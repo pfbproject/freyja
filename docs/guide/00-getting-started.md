@@ -28,10 +28,15 @@ Forgotten the only admin password? On the computer that holds the database, run
    only moves through documents.
 
 ## Finding your way
-The menu on the left groups the screens: Parts, Purchase, Sales, Manufacturing,
-Stock, Reports, Parameters. Most lists search as you type, with `*` as a
+The menu on the left groups the screens: Parts, Purchase, Sales, Workshop,
+Manufacturing, Stock, Reports, Parameters. Most lists search as you type, with `*` as a
 wildcard (`tube*`, `*ACM*`).
 
 ## A demo to practise on
 Run `py demo.py` then open the database `data/demo.db` — a fictional company you
 can click around without risk. See the main README.
+
+For bike makers: double-click `start-bike-demo.bat` (in the source code from
+GitHub, not in the installed program; it needs Python). It opens Freyja with Hollin,
+a fictional bike maker, and its website next to it. Sign in with **DEMO** /
+`demo1234`. `reset-bike-demo.bat` puts it back to its first day.

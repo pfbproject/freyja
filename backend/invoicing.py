@@ -25,6 +25,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from core import Day, begin_write
 
 import audit
 import auth
@@ -308,13 +309,13 @@ class InvoiceIn(BaseModel):
     type: str
     trd: str                       # supplier / forwarder / customs...
     ref: Optional[str] = None      # their invoice number
-    ddoc: Optional[str] = None
-    ddue: Optional[str] = None
+    ddoc: Optional[Day] = None
+    ddue: Optional[Day] = None
     cur: Optional[str] = None
     amt: Optional[float] = None    # the total they invoiced, as printed on the document
     rate: Optional[float] = None   # CI: invoice currency -> receipt currency · SI in advance: PO -> stock currency
     advance: bool = False          # SI: invoice before the goods — they go In transit
-    eta: Optional[str] = None      # SI in advance: expected arrival date
+    eta: Optional[Day] = None      # SI in advance: expected arrival date
     note: Optional[str] = None
     lines: List[InvoiceLineIn] = []
     alloc: List[AllocationIn] = []
@@ -415,7 +416,7 @@ def create_invoice(body: InvoiceIn, request: Request):
         raise HTTPException(400, "Only a supplier invoice for goods received can be saved to receive")
     if not ref and not body.draft:
         raise HTTPException(400, "Enter their invoice number")
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         t = _trd(conn, body.trd)
         ddoc = body.ddoc or today()
@@ -763,7 +764,7 @@ def get_invoice(inh_id: int):
 def delete_invoice(inh_id: int):
     """Remove an invoice recorded by mistake: its lines go back to 'to invoice'
     and its cost allocations are released."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = conn.execute("SELECT id, ref, type, fpay FROM inh WHERE id = ?", (inh_id,)).fetchone()
         if not h:
@@ -777,6 +778,9 @@ def delete_invoice(inh_id: int):
             "SELECT DISTINCT mvl FROM coa WHERE inl IN (SELECT id FROM inl WHERE inh = ?)", (inh_id,))]
         conn.execute("DELETE FROM coa WHERE inl IN (SELECT id FROM inl WHERE inh = ?)", (inh_id,))
         conn.execute("DELETE FROM inl WHERE inh = ?", (inh_id,))
+        # a credit note made from a warranty claim: the claim waits for an answer again (a replacement part received stays received)
+        conn.execute("UPDATE wcl SET stat = CASE WHEN rqty > 0 THEN stat ELSE 'SENT' END, rpart = NULL, rlab = NULL, cn = NULL, "
+                     "dres = CASE WHEN rqty > 0 THEN dres END WHERE cn = ?", (inh_id,))
         conn.execute("DELETE FROM inh WHERE id = ?", (inh_id,))
         for m in mvls:
             conn.execute("UPDATE mvl SET finv = 1 WHERE id = ? AND fcan = 0", (m,))
@@ -809,7 +813,7 @@ class DraftLineIn(BaseModel):
 @router.patch("/api/invoices/{inh_id}/lines/{line}")
 def edit_draft_line(inh_id: int, line: int, body: DraftLineIn):
     """Correct an invoice to receive: qty and price of a line."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _draft(conn, inh_id)
         l = conn.execute("SELECT x.*, ml.qty AS rcv FROM inl x JOIN mvl ml ON ml.id = x.mvl "
@@ -845,7 +849,7 @@ def edit_draft_line(inh_id: int, line: int, body: DraftLineIn):
 def remove_draft_line(inh_id: int, line: int):
     """Take a line off an invoice to receive: it is back to invoice. The last
     line removed removes the invoice to receive."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _draft(conn, inh_id)
         trk = audit.track(conn, "inh", "id = ?", (inh_id,)).start()
@@ -865,8 +869,8 @@ def remove_draft_line(inh_id: int, line: int):
 
 class DraftPostIn(BaseModel):
     ref: str
-    ddoc: Optional[str] = None
-    ddue: Optional[str] = None
+    ddoc: Optional[Day] = None
+    ddue: Optional[Day] = None
     amt: Optional[float] = None    # their total, checked against the lines
     note: Optional[str] = None
     vat: Optional[float] = None    # the VAT on their invoice
@@ -877,7 +881,7 @@ class DraftPostIn(BaseModel):
 def post_draft(inh_id: int, body: DraftPostIn, request: Request):
     """Their invoice has arrived and says what the invoice to receive says (or
     it was corrected to say it): it becomes the supplier invoice, matched."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _draft(conn, inh_id)
         lines = conn.execute("SELECT mvl, qty, price FROM inl WHERE inh = ? ORDER BY line", (inh_id,)).fetchall()
@@ -935,7 +939,7 @@ def approve_invoice(inh_id: int, body: ApproveIn, request: Request):
     reason = (body.reason or "").strip()
     if not reason:
         raise HTTPException(400, "Say why the invoice is accepted as it is")
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = conn.execute("SELECT id, num, ref, type, mst FROM inh WHERE id = ?", (inh_id,)).fetchone()
         if not h:

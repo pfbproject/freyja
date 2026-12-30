@@ -603,3 +603,87 @@ A part at a location gets a **buffer** when its reorder rule is **60 — DDMRP**
 - When it is at or below the top of yellow, the rule fires in **Stock reordering** and proposes the top of green less the net flow position (rounded to whole units and to the supplier's minimum and multiple like every other rule).
 - **Purchase > DDMRP buffers** shows every buffer: zones bar with the net flow marker, red / yellow / green status, priority (net flow as % of the top of green), and the quantity to order. A buffer that cannot be calculated says why (no lead time, no usage, unknown profile).
 - Rules 61 and 62 (Poisson variants) are still stubs.
+
+## Part options (1.1)
+
+- `partopts.py` / `options.js`. Tables `opt` (option of a model), `opv` (choice), `opl` (part change: A add,
+  R instead of, X leave out; `wth` 'SIZE=L' = only together with that choice). `par.mdl/opts/optp` on a build.
+- `build()` makes or finds the build for a set of choices, on the caller's transaction. Same choices + same BOM +
+  same routing = same build. Number: model - choice of the `opt.fsku` option + counter (`_new_sku`); a choice
+  ending in a digit gets a second dash (`TITRACK-54-001`).
+- Quotation line: stays on the model, choices in `orl.opts`, names in `orl.txt`; `for_quote()` tries the build in a
+  savepoint to price it. `sales._quote_to_order` builds it. Sales order line: built at once.
+- `opv.nogo` = choices it does not go with (checked both ways in `resolve`).
+- Why a part per build and not options on the order line: average cost, stock, delivery and MRP all work per SKU.
+- Not built: option-dependent routing time, Excel import of options, deleting pictures no longer used.
+
+## Part specs (1.1)
+
+- `partspecs.py` / `specs.js`, table `psp` (sku, act IS / IN / MAX / MIN, spc = cod `par.spc`, val). Codes with `fact` = 0
+  are not compared. Values are normalised on save (`values()`: upper case, `;` between values, decimal comma to point).
+- One place refuses: `partopts.resolve()` (preview, quotation, order line, website request, acceptance). It compares the
+  model itself and the final direct components, once per SKU; a sub-assembly says itself what it is.
+- `gaps()` = allowed but said: a limit nobody can check. `fit_of()` puts it on open quotation lines (`line.fit`, screen only).
+- Website: `fit` in the catalogue (`website._fit`), parts without number or name. `clashes()` in the block does the same
+  comparison as `problems()`; `tests/test_specs.py` asks both every combination (needs node). Change one, change both.
+- `opv.nogo` stays for what is not a measurement (two colours nobody wants together).
+- Excel import: `importer.SpcKind`, one line per spec; specs that are not in the file stay.
+- Sales line **B** (configured part): a way in, not a line type. The line stays `ltyp` P. Has options = B (`GET /api/models`,
+  picked by picture), no options = P; specs do not decide it. Its name is `cfg opt.name` (Parameters > General).
+- `PATCH /api/sales/{id}/lines/{n}` takes `options` on a quotation line; the build is still only made on acceptance.
+
+## Bikes in stock and parts swaps (1.1)
+
+- `swaps.py`; tests `test_swaps.py`. A swap is an MO (`orh` type MO) with `sws` = the finished build taken, `swn` = its serial, `swm` =
+  minutes; quantity always 1, no routing, made released. Parts taken off are in `swr`. `opt.fswp` / `opt.wmin` = the tick and the minutes.
+- `free()` is stricter than availability: draft sales orders and open MOs count too.
+- `compare()`: every differing option is ticked, and the two **bills of materials** differ only by parts those options name. A build
+  made from an older BOM is therefore not offered when something else changed since.
+- `swap_done()` is the only way to finish one (report, close, plan are refused): MI, then one MR with the build and the parts taken off,
+  then CLOSED with no variance. So an MR can hold other parts than `orh.msku`: anything that counts "received on an MO" must filter
+  `mvl.sku = orh.msku`. Cancelling after the issue puts the parts back (`undo_issue`).
+- Labour rate: first labour type of the build's routing, else the first one in Resources.
+- `POST /api/swaps`: for an order line, or `model` + `choices` + `loc_id` for our own stock; `qty` = that many orders, all or none.
+- Not built: the serial number of a removed tracked part (it gets a new one).
+- Website: `cfg web.stock`; `ready` in the catalogue = the choices of the free builds, no number, no quantity. `web.base` is the hash
+  without `ready`: when only the stock moved, `tick()` publishes on its own; anything else still waits for a person.
+- `orl.goes` = the line NUMBER of the bike a spare goes with (copied from quotation to order). `partopts.goes_with()` says, never refuses.
+
+## Workshop, warranty and passport (1.1)
+
+- `workshop.py` / `workshop.js`, tables `wsj` (job), `wsl` (lines, payer C / W / G), `wcl` (claims); `bikes.py`, table `bfe`; permission
+  DEL. Tests `test_workshop.py`.
+- Nothing moves before `done()`. Customer lines: one confirmed SO, delivered through `sales.post_delivery` (FROM_PICKING set: the mechanic
+  took them). Warranty and goodwill parts: one AO, so no zero lines on the customer's papers. Labour on the SO is one fee line per
+  job line at its total (20 min is not 0.333 h). The job, not the SO, holds the real result (own labour, warranty, what came back).
+- Everything but the delivery is one transaction. If the delivery is refused afterwards the job is done and says so (`to_deliver`).
+- Passport = worked out: MI lines of the MO that made the serial, minus / plus swaps, then `bfe` events (FIT / OFF from jobs, NUM noted by
+  hand). An MO of several pieces cannot say which piece got which serial: the numbers stay empty and can be noted.
+- Warranty: `par.wmon`; build -> its model; a part without one -> the bike's; 0 = none. From the delivery (DC), a part fitted later from that day.
+- `POST .../lines/{n}/claim` opens a claim before the repair and puts the job in WAIT; `done()` skips lines that have one, refused or not.
+- Accepted claims: `rqty` comes in by an AI at average cost. `rpart` / `rlab` make a CN (`wcl.cn`) whose lines have no `mvl`: finance books
+  them on ADJ (perpetual), where the AO of the warranty parts went. Needs INV level 2. Deleting that CN takes the money off the claim.
+- Not built: loan bikes, photos on a job (use Files on the order), reminders to customers, time slots.
+
+## Website (1.1)
+
+- `website.py` / `website.js`, table `web` (requests; personal details cleared once handled), cfg `web.*`.
+- Freyja always calls, never the website: `website/freyja-mailbox.php` (real hosting) and `website/site_server.py`
+  (this computer) speak the same protocol; `tests/test_website.py` runs the same tests on both. Change one, change both.
+- The key is made by Freyja, stored encrypted (mail.py `_enc`); the PHP file only holds its SHA-256.
+- `catalogue()` lists every published field by hand. Never publish `SELECT *`.
+- `website/freyja-block.html` is the block a maker pastes. `website/demo/index.html` holds a copy of it: change both.
+- Demo data: `backend/demo_bikes.py`, pictures in `website/demo-pictures/`, state in `data/website-demo/`.
+- Picture: `opv.pics` (file, layer, only with) and `opv.moves` (layers first..last shifted by x %, y %). The block paints
+  `#freyja-picture` and every `[data-freyja-picture]`, marks a new image `data-new` for the website's own animation, and
+  offers `freyjaBuild.set(choices)`. The demo page's ready-made builds are only lists of choices.
+- `freyjaBuild.model(code, choices)` and `.models`: a website draws its own tabs. The demo page does (`HERE`: title,
+  landscape and first build per bike; the rest comes from the catalogue; tab pictures in `website/demo/bikes/`).
+- Demo bikes: `BIKES` in `demo_bikes.py` (bill of materials = always there, options = the rest). `--refresh` adds what an
+  older demo lacks and gives the gravel bike's untouched BOM a revision B.
+- Build name = `name_of()` (size + `opt.fname` options), description = `label_of()`; `rename_builds()` converts older ones.
+- Picture on documents: `partopts.picture()` gives the layers (same rules as `paint()` in the block: change one, change
+  both). `orl.pic` is empty on a draft (drawn live) and set by `freeze_pictures()` at send / accept / confirm. It holds file
+  names, so files in `data/files/website` must never be deleted while a document uses them.
+- `web.quote = 1`: `quote_waiting()` after each collection. `_doubt()` says why a request waits (`web.why`); at most
+  `PER_DAY` a day. Always a DRAFT, always a prospect (role P -> C in `sale_action` accept). Nothing is ever sent alone.

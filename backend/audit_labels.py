@@ -362,6 +362,31 @@ def _spec_labels():
     FIELDS.setdefault("orh", {}).update({"prj": "Project (MO)"})
     FIELDS.setdefault("mvh", {}).update({"fitv": "Intervention", "tech": "Technician", "lab": "Technician labour type"})
     FIELDS.setdefault("mvl", {}).update({"hrs": "Hours worked"})
+    TABLES.setdefault("opt", "Part option")
+    FIELDS.setdefault("opt", {}).update({"sku": "Part", "code": "Code", "name": "Name", "freq": "Required", "sort": "Order",
+                                         "grp": "Group", "fsku": "In the part number", "fname": "In the name",
+                                         "fswp": "Can be changed on a finished one", "wmin": "Minutes to change it"})
+    TABLES.setdefault("opv", "Option choice")
+    FIELDS.setdefault("opv", {}).update({"opt": "Option", "code": "Code", "name": "Name", "price": "Price added",
+                                         "fdef": "Default", "fact": "Offered", "sort": "Order", "nogo": "Does not go with",
+                                         "note": "Note", "wks": "Extra weeks", "swa": "Colour dot", "pics": "Pictures", "moves": "Picture moves"})
+    FIELDS.setdefault("par", {}).update({"wmon": "Warranty (months)"})
+    TABLES.setdefault("wsj", "Workshop job")
+    FIELDS.setdefault("wsj", {}).update({"num": "Number", "stat": "Status", "trd": "Customer", "loc": "Workshop", "sku": "Bike", "snum": "Serial number",
+                                         "bike": "Bike", "fault": "Fault", "work": "Work done", "dplan": "Planned", "mech": "Mechanic", "din": "On the stand",
+                                         "ddone": "Finished", "dout": "Collected", "so": "Sales order"})
+    TABLES.setdefault("wcl", "Warranty claim")
+    FIELDS.setdefault("wcl", {}).update({"num": "Number", "stat": "Status", "trd": "Supplier", "sku": "Part", "qty": "Quantity", "snum": "Serial number",
+                                         "apart": "Asked, part", "alab": "Asked, labour", "rpart": "Given, part", "rlab": "Given, labour", "rqty": "Given, pieces",
+                                         "rval": "Value of the pieces", "mvh": "Movement", "cn": "Credit note", "ref": "Their reference", "rsn": "Reason", "dsent": "Sent", "dres": "Answered"})
+    TABLES.setdefault("psp", "Part spec")
+    FIELDS.setdefault("psp", {}).update({"sku": "Part", "line": "Line", "act": "Kind", "spc": "Spec", "val": "Value"})
+    TABLES.setdefault("opl", "Option part")
+    FIELDS.setdefault("opl", {}).update({"opv": "Choice", "line": "Line", "act": "Change", "sku": "Part", "old": "Instead of",
+                                         "qty": "Quantity", "opr": "Operation", "wth": "Only with"})
+    FIELDS.setdefault("par", {}).update({"mdl": "Model", "opts": "Options chosen", "optp": "Options price", "fweb": "On the website",
+                                         "wwks": "Weeks to deliver", "wpic": "Website picture"})
+    FIELDS.setdefault("orl", {}).update({"opts": "Options chosen"})
     TABLES.setdefault("bom", "Bill of materials")
     FIELDS.setdefault("bom", {}).update({"sku": "Part made", "rev": "Revision", "stat": "Status", "dfrom": "Valid from",
                                          "dto": "Valid to", "qty": "Batch quantity", "note": "Note",
@@ -393,8 +418,9 @@ def _spec_labels():
     FIELDS.setdefault("orh", {}).update({"msku": "Part made", "mqty": "Quantity to make", "mbom": "Bill of materials",
                                          "mrtg": "Routing", "mstart": "Start", "mdue": "Due", "morl": "Sales order line",
                                          "pmat": "Planned materials", "pmach": "Planned machine", "plab": "Planned labour",
-                                         "mvar": "Variance at close", "mclo": "Closed at"})
-    FIELDS.setdefault("orl", {}).update({"opr": "Operation", "fbfl": "Backflush"})
+                                         "mvar": "Variance at close", "mclo": "Closed at",
+                                         "sws": "Swap: taken from", "swn": "Swap: serial number", "swm": "Swap: minutes"})
+    FIELDS.setdefault("orl", {}).update({"opr": "Operation", "fbfl": "Backflush", "goes": "Goes with line"})
     FIELDS.setdefault("par", {}).update({"trk": "Traceability (lot / serial)"})
     TABLES.setdefault("sops", "S&OP scenario")
     FIELDS.setdefault("sops", {}).update({"name": "Name", "note": "Note", "fbase": "Official plan", "src": "Copied from"})

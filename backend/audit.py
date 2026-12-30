@@ -41,7 +41,7 @@ STRICT = bool(os.environ.get("SM_AUDIT_STRICT"))      # the tests: a logging err
 SKIP = {"id", "dcre", "cre"}
 SKIP_TABLE = {
     "usr": {"pwd", "dlog", "fchg"},
-    "orl": {"vcod", "vrat"},
+    "orl": {"vcod", "vrat", "pic"},
     "cod": {"sort"},
     "trd": {"cstd", "cstu", "logo"},          # the logo is an image: "changed" is logged, not its bytes
     "mvl": {"finv"},
@@ -139,6 +139,19 @@ def record_of(conn, tbl, r):
         return f"{_code(conn, 'usr', g('usr'))} / {g('dom')}", None, None
     if tbl == "rpl":
         return f"{g('old')} -> {g('new')}", g("old"), None
+    if tbl == "opt":
+        return f"{g('sku')} option {g('code')}", g("sku"), None
+    if tbl == "opv":
+        o = conn.execute("SELECT sku, code FROM opt WHERE id = ?", (g("opt"),)).fetchone()
+        return f"{o[0] if o else '?'} {o[1] if o else '?'} = {g('code')}", o[0] if o else None, None
+    if tbl == "opl":
+        o = conn.execute("SELECT o.sku, o.code, v.code FROM opv v JOIN opt o ON o.id = v.opt WHERE v.id = ?",
+                         (g("opv"),)).fetchone()
+        return (f"{o[0]} {o[1]} = {o[2]} / {g('line')}" if o else f"option part {g('line')}"), o[0] if o else None, None
+    if tbl in ("wsj", "wcl"):
+        return g("num") or str(g("id")), g("sku"), _code(conn, "trd", g("trd"))
+    if tbl == "psp":
+        return f"{g('sku')} {g('act')} {g('spc')}", g("sku"), None
     if tbl == "alt":
         return f"{g('a')} {'<->' if g('ftwo') else '<-'} {g('b')}", g("a"), None
     if tbl == "lsl":

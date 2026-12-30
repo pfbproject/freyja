@@ -37,7 +37,7 @@ import audit
 import auth
 import currency
 import manufacturing as mfg
-from core import get_conn
+from core import get_conn, Day
 
 router = APIRouter()
 
@@ -111,7 +111,7 @@ class Family:
                 WHERE l.fcan = 0 AND {FAM} = ? AND h.ddoc >= ?{_loc_sql('h', loc)} GROUP BY ym""", (fam, start))
         made = self._by_month(
             f"""SELECT substr(h.ddoc, 1, 7) AS ym, SUM(l.qty) AS q, 0 AS v FROM mvl l JOIN mvh h ON h.id = l.mvh AND h.type = 'MR'
-                JOIN par p ON p.sku = l.sku WHERE l.fcan = 0 AND {FAM} = ? AND h.ddoc >= ?{_loc_sql('h', loc)} GROUP BY ym""",
+                JOIN orh o ON o.id = h.mor AND o.sws IS NULL JOIN par p ON p.sku = l.sku WHERE l.fcan = 0 AND {FAM} = ? AND h.ddoc >= ?{_loc_sql('h', loc)} GROUP BY ym""",
             (fam, start))
         bought = self._by_month(
             f"""SELECT substr(h.ddoc, 1, 7) AS ym, SUM(CASE WHEN h.type = 'RS' THEN l.qty ELSE -l.qty END) AS q, 0 AS v
@@ -135,7 +135,7 @@ class Family:
             opensup[ym] = opensup.get(ym, 0) + r["q"]
         for r in c.execute(
                 f"""SELECT o.mdue AS d, o.mqty - COALESCE((SELECT SUM(ml.qty) FROM mvl ml JOIN mvh mh ON mh.id = ml.mvh
-                       AND mh.type = 'MR' WHERE mh.mor = o.id AND ml.fcan = 0), 0) AS q
+                       AND mh.type = 'MR' WHERE mh.mor = o.id AND ml.sku = o.msku AND ml.fcan = 0), 0) AS q
                     FROM orh o JOIN par p ON p.sku = o.msku
                     WHERE o.type = 'MO' AND o.stat IN ('DRAFT','CONFIRMED','PARTIAL') AND {FAM} = ?{_loc_sql('o', loc)}""", (fam,)):
             if r["q"] > 0:
@@ -330,6 +330,7 @@ def compare(ids: str, loc_id: Optional[int] = None, future: int = 12):
         raise HTTPException(400, "ids: scenario ids separated by commas")
     conn = get_conn()
     try:
+        sids = [s for s in sids if conn.execute("SELECT 1 FROM sops WHERE id = ?", (s,)).fetchone()]
         fams = families(conn, loc_id)
         out = []
         for sid in sids:
@@ -510,7 +511,7 @@ class DecIn(BaseModel):
     fam: Optional[str] = None
     txt: Optional[str] = None
     owner: Optional[str] = None
-    due: Optional[str] = None
+    due: Optional[Day] = None
     stat: Optional[str] = None
 
 

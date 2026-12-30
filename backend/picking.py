@@ -38,7 +38,7 @@ import sales
 import stock_moves
 import tracking
 import units
-from core import REORDER_LOC_TYPES, get_conn
+from core import REORDER_LOC_TYPES, get_conn, Day, begin_write
 
 router = APIRouter()
 
@@ -145,7 +145,7 @@ class PickLocsIn(BaseModel):
 
 @router.put("/api/picking/locations")
 def set_picking_locations(body: PickLocsIn):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         trk = audit.track(conn, "loc").start()
         conn.execute(f"UPDATE loc SET fpick = CASE WHEN id IN ({','.join('?' * len(body.ids)) or 'NULL'}) "
@@ -238,7 +238,7 @@ def create_picking(body: PickNewIn, request: Request):
     """One picking list for what can be picked of an order at a warehouse now.
     Lines with nothing in stock stay to pick; a line partly in stock is picked
     for what there is."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         auth.check_loc(request, body.loc_id)
         if not uses_picking(conn, body.loc_id):
@@ -292,14 +292,14 @@ class PickedLineIn(BaseModel):
 
 class PickDoneIn(BaseModel):
     lines: List[PickedLineIn] = []  # lines not given = picked as listed
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
 
 
 @router.post("/api/picking/{pkh_id}/done")
 def picking_done(pkh_id: int, body: PickDoneIn, request: Request):
     """Post the delivery for what was picked, from the bins of the list."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = picking_full(conn, pkh_id)
         auth.check_loc(request, h["loc"])
@@ -384,7 +384,7 @@ def _finish(pkh_id, dl, picked):
 
 @router.post("/api/picking/{pkh_id}/cancel")
 def picking_cancel(pkh_id: int, request: Request):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         h = picking_full(conn, pkh_id)
         auth.check_loc(request, h["loc"])

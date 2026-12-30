@@ -398,6 +398,7 @@ async function loadSettings() {
     document.getElementById('cfg-inv-tolp').value = s['inv.tolp'] ?? '';
     document.getElementById('cfg-inv-tolv').value = s['inv.tolv'] ?? '';
     document.getElementById('cfg-inv-auto').checked = (s['inv.auto'] ?? '1') === '1';
+    document.getElementById('cfg-opt-name').value = s['opt.name'] ?? '';
   } catch (e) { /* keeps the screen usable */ }
   document.getElementById('cfg-coef-months').readOnly = !can('SET', 2);
 }
@@ -420,7 +421,8 @@ async function saveSettings() {
       inv_tolp: document.getElementById('cfg-inv-tolp').value,
       inv_tolv: document.getElementById('cfg-inv-tolv').value,
       inv_auto: document.getElementById('cfg-inv-auto').checked,
+      opt_name: document.getElementById('cfg-opt-name').value,
     });
-    for (const id of ['cfg-msg', 'cfg-cnt-msg', 'cfg-rpt-msg', 'cfg-inv-msg']) setMsg(id, 'Saved.', 'ok');
-  } catch (e) { for (const id of ['cfg-msg', 'cfg-cnt-msg', 'cfg-rpt-msg', 'cfg-inv-msg']) setMsg(id, esc(e.message), 'err'); }
+    for (const id of ['cfg-msg', 'cfg-cnt-msg', 'cfg-rpt-msg', 'cfg-inv-msg', 'cfg-opt-msg']) setMsg(id, 'Saved.', 'ok');
+  } catch (e) { for (const id of ['cfg-msg', 'cfg-cnt-msg', 'cfg-rpt-msg', 'cfg-inv-msg', 'cfg-opt-msg']) setMsg(id, esc(e.message), 'err'); }
 }

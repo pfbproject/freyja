@@ -1,0 +1,218 @@
+<!-- Freyja configurator: paste this whole file where the builder should appear.
+     No styling on purpose: fonts, colours and buttons come from your own website.
+     The models, options, prices and pictures come from Freyja (Sales > Website > Publish now). Nothing to change here.
+     To show the picture elsewhere on your page, put <div id="freyja-picture"></div> there
+     (and <div data-freyja-picture></div> wherever you want it a second time).
+     To show one model only, write its part number: <div id="freyja-build" data-model="TITRACK"> -->
+<div id="freyja-build">
+  <form id="fb-form">
+    <h2 id="fb-title"></h2>
+    <p id="fb-models" hidden><label for="fb-model">Model</label> <select id="fb-model"></select></p>
+    <div id="fb-picture-here"></div>
+    <div id="fb-ready" hidden></div>
+    <div id="fb-options"></div>
+    <div id="fb-summary" aria-live="polite">
+      <p id="fb-price"></p>
+      <p id="fb-lead"></p>
+    </div>
+    <fieldset id="fb-you">
+      <legend>Your details</legend>
+      <p><label for="fb-name">Name</label> <input id="fb-name" name="name" autocomplete="name" maxlength="120" required></p>
+      <p><label for="fb-mail">Email</label> <input id="fb-mail" name="email" type="email" autocomplete="email" maxlength="200" required></p>
+      <p><label for="fb-note">Anything we should know?</label> <textarea id="fb-note" name="note" rows="3" maxlength="2000"></textarea></p>
+      <p hidden><label for="fb-website">Leave this empty</label> <input id="fb-website" name="website" tabindex="-1" autocomplete="off"></p>
+    </fieldset>
+    <button id="fb-send" type="submit">Ask for my quote</button>
+    <p id="fb-small">No payment now. We use your details only to answer you.</p>
+  </form>
+  <div id="fb-done" role="status"></div>
+</div>
+<script src="/freyja/freyja-catalogue.js" id="freyja-data"></script>
+<script>
+{
+  const $ = id => document.getElementById(id), C = window.FREYJA_CATALOGUE;
+  const BASE = $('freyja-data').src.replace(/[^/]*$/, '');               // the freyja folder of this website
+  const add = (parent, tag, text, props) => { const e = Object.assign(document.createElement(tag), props); if (text) e.textContent = text; parent.append(e); return e; };
+  const only = $('freyja-build').dataset.model, models = ((C && C.models) || []).filter(m => !only || m.code === only);
+  let M, groups;
+  const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: C.cur, minimumFractionDigits: Math.abs(v - Math.round(v)) < 0.03 ? 0 : 2, maximumFractionDigits: Math.abs(v - Math.round(v)) < 0.03 ? 0 : 2 }).format(v);
+
+  function show(m) {
+    M = m; groups = new Map(); $('fb-model').value = m.code;
+    $('fb-title').textContent = `Build your ${M.name}`;
+    $('fb-options').replaceChildren();
+    for (const o of M.options) {
+      const g = o.group || 'Options';                    // one foldable group per heading, so 5 or 50 options stay readable
+      if (!groups.has(g)) {
+        const d = add($('fb-options'), 'details', '', { open: !groups.size }), h = add(d, 'summary');
+        add(h, 'b', g); h.append(' ');
+        groups.set(g, { now: add(h, 'span'), d });
+      }
+      const f = add(groups.get(g).d, 'fieldset'); f.dataset.option = o.code;
+      add(f, 'legend', o.name);
+      const vals = o.required ? o.values : [{ code: '', name: 'None', default: !o.values.some(v => v.default) }, ...o.values];
+      const start = vals.find(v => v.default) || vals[0];
+      for (const v of vals) {
+        const l = add(f, 'label');
+        if (v.swatch) { l.dataset.swatch = ''; l.style.setProperty('--swatch', v.swatch); }
+        const i = add(l, 'input', '', { type: 'radio', name: o.code, value: v.code, id: `fb-${o.code}-${v.code || 'none'}`, checked: v === start });
+        add(l, 'span', ` ${v.name} `);
+        const say = [v.price ? `${v.price > 0 ? '+' : '−'} ${money(Math.abs(v.price))}` : '', v.note].filter(Boolean).join(' · ');
+        const small = add(l, 'small', say);
+        i.freyja = { o, v, l, small, say };
+      }
+    }
+    ready();
+    refresh();
+  }
+  // The finished ones in the shop (Freyja > Sales > Website, a tick): one button each, named by what makes it different.
+  const isReady = ch => (M.ready || []).some(r => Object.keys({ ...r, ...ch }).every(k => (r[k] || '') === (ch[k] || '')));
+  function ready() {
+    const box = $('fb-ready');
+    box.replaceChildren(); box.hidden = !(M.ready || []).length;
+    if (box.hidden) return;
+    add(box, 'b', 'Ready now');
+    for (const r of M.ready) {
+      const said = M.options.filter((o, n) => r[o.code] && (n < 2 || !(o.values.find(v => v.default) || {}).code || r[o.code] !== o.values.find(v => v.default).code))
+        .map(o => o.values.find(v => v.code === r[o.code]).name);
+      add(add(box, 'p'), 'button', said.join(', '), { type: 'button', onclick: () => window.freyjaBuild.set(r) });
+    }
+  }
+  const inputs = () => [...$('fb-options').querySelectorAll('input')].filter(i => i.freyja);
+  const picked = () => inputs().filter(i => i.checked && i.value).map(i => i.freyja);
+  const key = x => `${x.o.code}=${x.v.code}`;
+
+  // Do the parts behind the choices fit together? Each part says what it is and what it accepts (Parts > Specs in Freyja);
+  // every limit is compared with the other parts. Freyja checks the same again (partspecs.py) when the request arrives.
+  function clashes(choices) {
+    const on = c => { const [o, v] = c.split('='); return choices[o] === v; }, out = [];
+    const parts = ((M.fit && M.fit.parts) || []).filter(q => (!q.on || on(q.on)) && (!q.with || on(q.with)) && !q.off.some(([c, w]) => on(c) && (!w || on(w))));
+    for (const a of parts) for (const [act, spec, want] of a.needs) for (const b of parts) {
+      const has = b.id !== a.id && b.is[spec];
+      if (!has) continue;
+      const n = has.filter(v => v !== '' && !isNaN(v)).map(Number);
+      const bad = act === 'IN' ? !has.some(v => want.includes(v)) : n.length > 0 && (act === 'MAX' ? Math.max(...n) > +want[0] : Math.min(...n) < +want[0]);
+      if (bad) out.push({ id: [a.id, b.id, act, spec].join(), a, b, act, spec, want, has });
+    }
+    return out;
+  }
+  function misfit(x, choices) {
+    if (!M.fit) return '';
+    const without = { ...choices };
+    delete without[x.o.code];
+    const before = new Set(clashes(without).map(c => c.id));
+    const c = clashes({ ...choices, [x.o.code]: x.v.code }).find(c => !before.has(c.id));
+    if (!c) return '';
+    const mine = q => [q.on, q.with].some(k => k && k.startsWith(x.o.code + '=')), other = mine(c.a) ? c.b : c.a;
+    const [oc, vc] = (other.on || '').split('='), o = M.options.find(y => y.code === oc), v = o && o !== x.o && o.values.find(y => y.code === vc);
+    const name = M.fit.names[c.spec], low = /^.[a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+    const limit = c.act === 'IN' ? `needs ${c.want.join(' or ')}` : `${c.want[0]} at ${c.act === 'MAX' ? 'most' : 'least'}`;
+    return `${v ? `Not with ${o.name.toLowerCase()} ${v.name}` : `Does not fit the ${M.name}`}: ${low} is ${c.has.join(' / ')}, ${limit}`;
+  }
+
+  // A choice that does not go with what is chosen elsewhere is greyed out, and says with what.
+  function rules() {
+    const now = picked(), choices = Object.fromEntries(now.map(x => [x.o.code, x.v.code]));
+    for (const i of inputs()) {
+      const x = i.freyja, me = key(x);
+      const no = i.value && !i.checked && now.find(y => y.o !== x.o && ((x.v.not_with || []).includes(key(y)) || (y.v.not_with || []).includes(me)));
+      const why = !i.value || i.checked ? '' : no ? `Not with ${no.o.name.toLowerCase()} ${no.v.name}` : misfit(x, choices);
+      i.disabled = !!why;
+      x.l.toggleAttribute('data-off', i.disabled);
+      x.small.textContent = why || x.say;
+    }
+  }
+  // The picture: the see-through images of the chosen options, one on top of the other. A choice without an image changes
+  // nothing. A choice can also shift layers: a longer stem carries the handlebar further.
+  const pics = [$('freyja-picture') || $('fb-picture-here'), ...document.querySelectorAll('[data-freyja-picture]')];
+  function paint(p, choices) {
+    const on = p.flatMap(x => x.v.pictures || []).filter(q => { const [o, v] = (q.with || '').split('='); return !o || choices[o] === v; }).sort((a, b) => a.z - b.z);
+    if (M.picture) on.unshift({ img: M.picture, z: 0 });
+    const moves = p.flatMap(x => x.v.moves || []);
+    for (const box of pics) {
+      box.style.display = 'grid';
+      const have = new Map([...box.children].map(e => [e.dataset.img, e])), first = !have.size;
+      const want = on.map(q => {
+        const e = have.get(q.img) || Object.assign(new Image(), { src: BASE + q.img, alt: '', style: 'grid-area:1/1;width:100%;height:auto' });
+        const by = moves.filter(m => q.z >= m.first && q.z <= m.last);
+        e.toggleAttribute('data-new', !first && !have.has(q.img));     // for the website's own effects
+        e.dataset.img = q.img; e.dataset.layer = q.z;
+        e.style.transform = `translate(${by.reduce((t, m) => t + m.x, 0)}%, ${by.reduce((t, m) => t + m.y, 0)}%)`;
+        return e;
+      });
+      for (const e of have.values()) if (!want.includes(e)) e.remove();
+      want.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });
+      box.setAttribute('role', 'img');
+      box.setAttribute('aria-label', `${M.name}: ${p.map(x => `${x.o.name} ${x.v.name}`).join(', ')}`);
+    }
+  }
+  function state() {
+    const p = picked();
+    return { model: M.code, choices: Object.fromEntries(p.map(x => [x.o.code, x.v.code])), ready: isReady(Object.fromEntries(p.map(x => [x.o.code, x.v.code]))), names: p.map(x => [x.o.name, x.v.name]),
+      price: M.price === null ? null : Math.round((M.price + p.reduce((t, x) => t + (x.v.price || 0), 0)) * 100) / 100,
+      weeks: M.weeks ? M.weeks + Math.max(0, ...p.map(x => x.v.weeks || 0)) : null };
+  }
+  function refresh() {
+    rules();
+    const s = state(), p = picked();
+    paint(p, s.choices);
+    for (const [g, x] of groups) x.now.textContent = p.filter(y => (y.o.group || 'Options') === g).map(y => y.v.name).join(', ') || 'None';
+    $('fb-price').textContent = s.price === null ? 'Price on request' : money(s.price) + (C.vat ? ' incl. VAT' : ' excl. VAT');
+    $('fb-lead').textContent = s.ready ? 'In stock, ready now' : s.weeks ? `Ready in about ${s.weeks} weeks` : '';
+    document.dispatchEvent(new CustomEvent('freyja:change', { detail: s }));
+  }
+  $('fb-options').addEventListener('change', refresh);
+
+  if (!models.length) {
+    $('fb-form').hidden = true;
+    add($('fb-done'), 'p', 'The builder is not ready yet. Please come back soon.');
+  } else {
+    if (models.length > 1) {
+      $('fb-models').hidden = false;
+      for (const m of models) add($('fb-model'), 'option', m.name, { value: m.code });
+      $('fb-model').addEventListener('change', e => show(models.find(m => m.code === e.target.value)));
+    }
+    show(models[0]);
+  }
+
+  $('fb-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const s = state(), box = $('fb-done'), b = $('fb-send');
+    box.textContent = ''; b.disabled = true;
+    try {
+      const r = await fetch(BASE + 'freyja-mailbox.php?do=send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: s.model, choices: s.choices, price_shown: s.price, cur: C.cur, name: $('fb-name').value, email: $('fb-mail').value,
+          note: $('fb-note').value, website: $('fb-website').value }) });
+      if (!r.ok) throw r.status;
+      add(box, 'p', 'Thank you! We have your build and will send your quote by email.');
+      $('fb-note').value = '';
+      document.dispatchEvent(new CustomEvent('freyja:sent', { detail: s }));
+    } catch (x) {
+      add(box, 'p', x === 429 ? 'You have sent several requests already. Please try again in an hour.' : 'Your request did not go through. Please try again, or write to us.');
+    }
+    b.disabled = false;
+  });
+  // For the website: freyjaBuild.set({ COL: 'BLU', WHL: 'ZIPP' }) shows a ready-made build; what is not named takes its default.
+  // freyjaBuild.model('TITRACK', { COL: 'BLU' }) goes to another model, for tabs or pictures of your own; freyjaBuild.models lists them.
+  window.freyjaBuild = {
+    models,
+    model: (code, choices) => {
+      const m = models.find(x => x.code === code);
+      if (!m) return;
+      $('fb-done').textContent = '';
+      show(m);
+      if (choices) window.freyjaBuild.set(choices);
+    },
+    refresh: () => M && refresh(),
+    set: choices => {
+      if (!M) return;
+      const all = inputs();
+      for (const o of M.options) {
+        const mine = all.filter(i => i.name === o.code), d = o.values.find(v => v.default);
+        (mine.find(i => i.value === choices[o.code]) || mine.find(i => i.value === (d ? d.code : '')) || mine[0]).checked = true;
+      }
+      refresh();
+    },
+  };
+}
+</script>

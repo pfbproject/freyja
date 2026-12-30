@@ -29,6 +29,8 @@ const SCREEN_HELP = {
   'screen-del': 'Deliveries and interventions: stock leaves when you post them, and they wait to be invoiced.',
   'screen-cinv': 'Customer invoices and credit notes, made from the deliveries. Tick paid when the money is in.',
   'screen-prj': 'Projects: a sales order is the budget; purchase and manufacturing orders count against it.',
+  'screen-web': 'Your website: publish the parts you ticked, and turn the requests of its visitors into quotations.',
+  'screen-wsj': 'The workshop: a bike comes in, the parts and labour are noted, and each line says who pays: the customer, the warranty or you.',
   'screen-lost': 'Lost sales: what customers asked for that you could not sell. It feeds the reorder proposals.',
   'screen-bom': 'Bills of materials: what a made part is made of, with revisions and validity dates.',
   'screen-rtg': 'Routings: the operations to make a part, with times per cost centre.',

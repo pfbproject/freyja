@@ -8,7 +8,8 @@ let delLoadedKey = null;      // customer + warehouse the grid was last built fo
 
 async function ensureCustomerList(force = false) {
   if (customerList.length && !force) return;
-  try { customerList = await api('/third-parties?role=C'); } catch (e) { customerList = []; }
+  try { customerList = await api('/third-parties?role=C');
+    customerList.push(...(await api('/third-parties?role=P')).filter(p => !customerList.some(c => c.code === p.code)).map(p => ({ ...p, name: `${p.name} (prospect)` }))); } catch (e) { customerList = []; }
   document.getElementById('customer-list').innerHTML =
     customerList.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('');
 }
@@ -104,6 +105,7 @@ async function createSale() {
 
 async function openSale(id) {
   await ensureSaleCodes();
+  await loadSaleModels();
   try { currentSale = await api(`/sales/${id}`); }
   catch (e) { setMsg('sal-list-msg', esc(e.message), 'err'); return; }
   await ensureSalStatLabels(currentSale.type);
@@ -121,6 +123,35 @@ async function ensureSaleCodes() {
   }
   document.getElementById('sl-fee').innerHTML = feeTypes.map(f =>
     `<option value="${esc(f.code)}">${esc(f.code)} — ${esc(f.name)}</option>`).join('');
+}
+
+// B — a configured part (a bike): the same line as a part, with its own way in. Offered when a part has options.
+let SALE_MODELS = [];
+async function loadSaleModels() {
+  let name = '';
+  try { SALE_MODELS = await api('/models'); name = (await api('/settings'))['opt.name'] || ''; } catch (e) { SALE_MODELS = []; }
+  const op = document.querySelector('#sl-type option[value="B"]'), sel = document.getElementById('sl-type');
+  op.textContent = `B — ${name || 'Configured part'}`;
+  op.hidden = op.disabled = !SALE_MODELS.length;
+  if (op.disabled && sel.value === 'B') sel.value = 'P';
+}
+const isModel = sku => SALE_MODELS.some(m => m.sku === sku);
+
+function renderSaleModels() {
+  const box = document.getElementById('sl-models'), on = document.getElementById('sl-type').value === 'B';
+  const sku = document.getElementById('sl-sku').value;
+  box.style.display = on ? '' : 'none';
+  box.innerHTML = on ? SALE_MODELS.map(m => `<button type="button" class="opt-model${m.sku === sku ? ' on' : ''}" aria-pressed="${m.sku === sku}"
+    onclick='pickSaleModel(${esc(JSON.stringify(m.sku))})'>${bikePic(m.pic, 110)}<b>${esc(m.sku)}</b> ${esc(m.name)}</button>`).join('') : '';
+}
+
+function pickSaleModel(sku) {
+  document.getElementById('sl-sku').value = sku;
+  const q = document.getElementById('sl-qty'), pf = document.getElementById('sl-price');
+  if (!q.value) q.value = 1;
+  pf.value = '';                       // a price typed for another model does not follow
+  renderSaleModels();
+  showLineAvailability();
 }
 
 const LTYP_LABEL = { P: 'Part', F: 'Fee', D: 'Discount', T: 'Text' };
@@ -181,7 +212,7 @@ function renderSale() {
 
   const live = o.type === 'SO' && ['CONFIRMED', 'PARTIAL', 'CLOSED'].includes(o.stat) && can('SAL', 2);
   const cell = (l, f, val, step) => (editable || (live && l.ltyp === 'P' && !l.qty_del && !l.qty_cx && !l.qty_inv && !l.fshrt))
-    ? `<input type="number" class="cell-input" style="width:${f === 'qty' ? 70 : 90}px; text-align:right;" step="${step}"
+    ? `<input type="number" class="cell-input edit" style="width:${f === 'qty' ? 70 : 90}px; text-align:right;" step="${step}"
          value="${val ?? ''}" onchange="patchSaleLine(${l.line}, '${f}', this.value)">`
     : (val === null || val === undefined ? '' : num(val));
   const kitOf = id => o.lines.find(k => k.id === id);
@@ -192,7 +223,7 @@ function renderSale() {
     // A line in a kit's flat rate: its price comes from the kit's price.
     const fixedPrice = !!kit && (l.kx === 'I' || (!l.kx && kit.kit_mode === 'FLAT'));
     let what;
-    if (P) what = `<b>${esc(l.sku)}</b> ${esc(l.part_name ?? '')}`;
+    if (P) what = `<b>${esc(l.sku)}</b> ${esc(l.part_name ?? '')}${l.conf ? `<div class="conf">${esc(l.conf)}</div>` : ''}${fitSay(l.fit)}${l.goes ? `<div class="hint" style="margin:2px 0 0;">goes with line ${l.goes}</div>` : ''}${l.goes_bad ? `<div class="msg err" style="margin:4px 0 0;">Does not fit the bike on line ${l.goes}: ${esc(l.goes_bad)}</div>` : ''}${bikePic(l.pic, 220)}`;
     else if (F) what = `${esc(l.fee ?? '')} — ${esc(l.txt ?? l.fee_name ?? '')}`;
     else what = `<i>${esc(l.txt ?? '')}</i>`;
     if (!kit && (P || F)) what += prjLineSelect(l.prj_num, o.trd_code, `setSaleLinePrj(${l.line}, this.value)`, prjOn);
@@ -205,8 +236,8 @@ function renderSale() {
     const cls = [l.fshrt ? 'cancelled' : '', l.below_cost ? 'below-cost' : ''].join(' ').trim();
     return `
     <tr${cls ? ` class="${cls}"` : ''}${l.below_cost ? ` title="Below cost: net ${num(l.net)} < ${num(l.floor)} (landed cost / average cost)"` : ''}>
-      <td>${l.line}</td>
-      <td>${esc(l.ltyp)}</td>
+      <td>${l.line}${editable ? `<br><button class="act-btn small" style="margin-top:4px;" onclick="editSaleLine(this, ${l.line})">Edit</button>` : ''}</td>
+      <td>${P && l.conf ? 'B' : l.service ? 'S' : esc(l.ltyp)}</td>
       <td>${what}</td>
       <td class="num" style="white-space:nowrap;">${P || F ? cell(l, 'qty', l.qty, 1) + (P ? ` ${esc(l.uni ?? '')}` : '') : ''}</td>
       <td class="num">${P || F ? (fixedPrice ? `<span class="hint" style="margin:0;" title="From the kit's flat rate">${num(l.price)}</span>` : cell(l, 'price', l.price, 0.01)) : ''}</td>
@@ -220,7 +251,7 @@ function renderSale() {
       <td class="num">${P ? qtyFmt(l.qty_del) : ''}</td>
       <td class="num">${P ? qtyFmt(l.qty_open) : ''}</td>
       <td class="nowrap">${P ? lineStatus(l) + madeStatus(l) + emgStatus(l) : ''}</td>
-      <td>${lineButtons(l)}</td>
+      <td class="nowrap">${lineButtons(l)}</td>
     </tr>`;
   }).join('') : `<tr><td colspan="16" class="empty-msg">No lines yet.</td></tr>`;
 
@@ -238,8 +269,9 @@ function renderSale() {
   ks.value = kitsHere.some(k => String(k.line) === keep) ? keep : '';
   ks.dataset.has = kitsHere.length ? '1' : '';
   onSaleLineType();
-  document.querySelectorAll('#sl-type option').forEach(op => op.disabled = live && !editable && !['P', 'S'].includes(op.value));
-  if (live && !editable && !['P', 'S'].includes(document.getElementById('sl-type').value)) {
+  document.querySelectorAll('#sl-type option').forEach(op =>
+    op.disabled = (op.value === 'B' && !SALE_MODELS.length) || (live && !editable && !['P', 'S', 'B'].includes(op.value)));
+  if (live && !editable && !['P', 'S', 'B'].includes(document.getElementById('sl-type').value)) {
     document.getElementById('sl-type').value = 'P'; onSaleLineType();
   }
   renderSalePicking();
@@ -268,9 +300,9 @@ async function setSaleLinePrj(line, prj) {
 function kitRow(l, editable) {
   const flat = l.kit_mode === 'FLAT';
   const mode = { K: 'prints as the kit', KC: 'prints the kit + its components', C: 'prints its components only' }[l.kprt || 'K'];
-  const qty = editable ? `<input type="number" class="cell-input" style="width:70px; text-align:right;" step="1" value="${l.qty}"
+  const qty = editable ? `<input type="number" class="cell-input edit" style="width:70px; text-align:right;" step="1" value="${l.qty}"
       onchange="patchSaleLine(${l.line}, 'qty', this.value)" title="Every line of the kit follows">` : num(l.qty);
-  const price = flat ? (editable ? `<input type="number" class="cell-input" style="width:90px; text-align:right;" step="0.01" value="${l.kflat}"
+  const price = flat ? (editable ? `<input type="number" class="cell-input edit" style="width:90px; text-align:right;" step="0.01" value="${l.kflat}"
       onchange="patchSaleLine(${l.line}, 'price', this.value)" title="Flat rate per kit — spread over its lines">` : num(l.kflat)) : '';
   return `
     <tr class="kit-line">
@@ -320,6 +352,87 @@ function lineButtons(l) {
   return '';
 }
 
+// Edit: everything on the line in one place, under it. A configured bike gets its option lists back.
+async function editSaleLine(btn, line) {
+  const l = currentSale.lines.find(x => x.line === line), row = btn.closest('tr');
+  const was = document.getElementById('sle-row');
+  if (was) { const same = was.dataset.line === String(line); was.remove(); if (same) return; }
+  const P = l.ltyp === 'P', F = l.ltyp === 'F', D = l.ltyp === 'D';
+  const kit = l.kit ? currentSale.lines.find(k => k.id === l.kit) : null;
+  const fixed = !!kit && (l.kx === 'I' || (!l.kx && kit.kit_mode === 'FLAT'));      // its price is the kit's
+  const box = (label, html) => `<label class="opt-pick">${label}${html}</label>`;
+  const nb = (id, label, val, step, w) => box(label, `<input id="sle-${id}" type="number" min="0" step="${step}" class="small-input" style="width:${w}px;" value="${val ?? ''}">`);
+  let model = null;
+  if (l.opts) {
+    try { model = await api(`/parts/${enc(l.sku)}/options`); } catch (e) { setMsg('sal-msg', esc(e.message), 'err'); return; }
+  }
+  const tr = document.createElement('tr');
+  tr.id = 'sle-row'; tr.dataset.line = line;
+  tr.innerHTML = `<td colspan="16"><div class="opt-card" style="position:sticky; left:0; box-sizing:border-box; max-width:min(1250px, calc(100vw - 290px));">
+    ${model ? `<div id="sle-opts" class="opt-picks">${optSelects('sle-opt-', model.options, model.cur, 'saleEditPrice()')}</div>` : ''}
+    <div class="opt-picks">
+      ${P || F ? nb('qty', 'Quantity', l.qty, 'any', 90) : ''}
+      ${(P || F) && !fixed ? nb('price', F ? 'Amount' : 'Unit price', l.price, 0.01, 120) + nb('disc', 'Discount %', l.disc, 0.5, 90) : ''}
+      ${D ? box('Discount', `<select id="sle-dmode" class="small-input"><option value="amt">fixed amount</option><option value="pct" ${l.dpct ? 'selected' : ''}>%</option></select>`)
+            + nb('price', '% or amount', l.dpct || Math.abs(l.price || 0), 0.01, 120) : ''}
+      ${P && !l.conf && saleBikes(l.line).length ? box('Goes with', `<select id="sle-goes" class="small-input"><option value="0">no bike here</option>${saleBikes(l.line).map(b => `<option value="${b.line}" ${b.line === l.goes ? 'selected' : ''}>line ${b.line}: ${esc(b.sku)}</option>`).join('')}</select>`) : ''}
+      ${P ? box('Needed on', `<input id="sle-dneed" type="date" class="small-input" value="${esc(l.dneed ?? '')}">`) : ''}
+      ${P ? '' : box(l.ltyp === 'T' ? 'Text' : 'Description', `<input id="sle-txt" class="small-input" style="width:340px;" value="${esc(l.txt ?? '')}">`)}
+    </div>
+    <div id="sle-say" class="hint" style="margin:6px 0;"></div>
+    <button class="act-btn primary" onclick="saveSaleLine()">Save the line</button>
+    <button class="act-btn" onclick="document.getElementById('sle-row').remove()">Close</button></div></td>`;
+  if (!row.isConnected) return;                  // the document was drawn again meanwhile
+  row.after(tr);
+  if (model) {
+    const ch = JSON.parse(l.opts);
+    tr.querySelectorAll('select[data-opt]').forEach(s => {
+      const v = ch[s.dataset.opt] || '';
+      s.value = v;                               // a choice no longer sold leaves the list empty: pick another
+      if (s.value !== v) s.selectedIndex = -1;
+    });
+    tr.dataset.was = JSON.stringify(optRead('sle-opts'));
+  }
+}
+
+// The choices changed: the price proposed for them, or why they do not go together.
+async function saleEditPrice() {
+  const tr = document.getElementById('sle-row'), say = document.getElementById('sle-say');
+  const l = currentSale.lines.find(x => String(x.line) === tr.dataset.line), choices = optRead('sle-opts');
+  try {
+    const r = await api(`/parts/${enc(l.sku)}/configure`, 'POST', { choices, loc_id: l.loc ?? currentSale.loc, customer: currentSale.trd_code,
+      qty: parseFloat(document.getElementById('sle-qty').value) || 1, quote: true });
+    if (!tr.isConnected || JSON.stringify(optRead('sle-opts')) !== JSON.stringify(choices)) return;
+    if (r.price !== null) document.getElementById('sle-price').value = r.price;
+    say.innerHTML = `${bikePic(r.pic, 220)}${r.price !== null ? `Price for these choices: <b>${num(r.price)}</b> (it was ${num(l.price)}). You can still change it.` : esc(r.notes.join(' · '))}${fitSay({ gaps: r.gaps })}`;
+  } catch (e) { if (tr.isConnected) say.innerHTML = `<span style="color:#b00020;">${esc(e.message)}</span>`; }
+}
+
+async function saveSaleLine() {
+  const tr = document.getElementById('sle-row'), line = parseInt(tr.dataset.line, 10);
+  const l = currentSale.lines.find(x => x.line === line), el = id => document.getElementById('sle-' + id);
+  const n = id => (el(id) && el(id).value !== '' ? parseFloat(el(id).value) : null);
+  const body = {}, put = (k, v, old) => { if (v !== null && v !== old) body[k] = v; };
+  if (l.ltyp === 'D') {
+    const pct = el('dmode').value === 'pct', x = n('price');
+    if (!x) { el('say').innerHTML = '<span style="color:#b00020;">Type a discount % or an amount.</span>'; return; }
+    if (pct ? x !== l.dpct : (l.dpct || x !== Math.abs(l.price))) body[pct ? 'dpct' : 'price'] = x;
+  } else {
+    put('qty', n('qty'), l.qty); put('price', n('price'), l.price);
+    if (el('disc')) put('disc', n('disc') ?? 0, l.disc ?? 0);
+  }
+  if (el('goes')) put('goes', parseInt(el('goes').value, 10), l.goes || 0);
+  if (el('dneed')) put('dneed', el('dneed').value, l.dneed ?? '');
+  if (el('txt')) put('txt', el('txt').value.trim(), l.txt ?? '');
+  if (tr.dataset.was && JSON.stringify(optRead('sle-opts')) !== tr.dataset.was) { body.options = optRead('sle-opts'); body.price = n('price'); }
+  if (!Object.keys(body).length) { tr.remove(); return; }
+  try {
+    currentSale = await api(`/sales/${currentSale.id}/lines/${line}`, 'PATCH', body);
+    renderSale();
+    setMsg('sal-msg', `Line ${line} saved.${currentSale.stat === 'SENT' ? ' The customer has the old version: send it again.' : ''}`, 'ok');
+  } catch (e) { el('say').innerHTML = `<span style="color:#b00020;">${esc(e.message)}</span>`; }
+}
+
 async function patchSaleLine(line, field, value) {
   const body = {};
   body[field] = value === '' ? (field === 'disc' ? 0 : null) : parseFloat(value);
@@ -345,13 +458,23 @@ async function saleAction(action) {
   } catch (e) { setMsg('sal-msg', esc(e.message), 'err'); }
 }
 
+// The lines of this document a spare can go with: the configured ones.
+const saleBikes = me => ((currentSale && currentSale.lines) || []).filter(l => l.ltyp === 'P' && l.conf && l.line !== me);
+
 function onSaleLineType() {
   const t0 = document.getElementById('sl-type').value;
-  const t = t0 === 'S' ? 'P' : t0;          // a service is a part of type S: same fields
+  const t = ['S', 'B'].includes(t0) ? 'P' : t0;          // a service and a configured part are parts: same fields
+  const sku = document.getElementById('sl-sku');
+  if (sku.value && (t0 === 'B') !== isModel(sku.value.trim().toUpperCase())) {      // what was typed belongs to the other kind
+    sku.value = '';
+    clearSaleOptions();
+  }
   document.querySelectorAll('#sal-addline .small-input').forEach(el => {
     if (el.id === 'sl-type') return;
     el.style.display = el.classList.contains('sl-' + t) ? '' : 'none';
   });
+  if (t0 === 'B') sku.style.display = 'none';          // picked, not typed
+  renderSaleModels();
   const price = document.getElementById('sl-price');
   price.placeholder = t === 'D' ? '% or amount' : t === 'F' ? 'Amount' : 'Unit price';
   document.getElementById('sl-sku').placeholder = t0 === 'S' ? 'Service number' : 'Part number';
@@ -362,8 +485,12 @@ function onSaleLineType() {
   const kitOk = ks.dataset.has && ['P', 'F'].includes(t);
   ks.style.display = kitOk ? '' : 'none';
   document.getElementById('sl-kx').style.display = kitOk && ks.value ? '' : 'none';
+  const gs = document.getElementById('sl-goes'), bikes = saleBikes();
+  gs.innerHTML = '<option value="">not for a bike here</option>' + bikes.map(b => `<option value="${b.line}">goes with line ${b.line}: ${esc(b.sku)}</option>`).join('');
+  gs.style.display = t0 === 'P' && bikes.length ? '' : 'none';
   ks.onchange = () => { document.getElementById('sl-kx').style.display = ks.value ? '' : 'none'; };
   document.getElementById('sl-avail').textContent = '';
+  if (t !== 'P') clearSaleOptions();
 }
 
 function onFeeChange() {
@@ -374,14 +501,14 @@ function onFeeChange() {
 
 async function addSaleLine() {
   const t0 = document.getElementById('sl-type').value;
-  const t = t0 === 'S' ? 'P' : t0;          // a service is a part of type S
+  const t = ['S', 'B'].includes(t0) ? 'P' : t0;          // a service and a configured part are parts
   const v = id => document.getElementById(id).value;
   const f = id => v(id) === '' ? null : parseFloat(v(id));
   const body = { ltyp: t };
   if (t === 'P') {
     body.sku = v('sl-sku').trim().toUpperCase();
     body.qty = f('sl-qty');
-    if (!body.sku) { setMsg('sal-msg', 'Type a part number.', 'err'); return; }
+    if (!body.sku) { setMsg('sal-msg', t0 === 'B' ? 'Pick a model.' : 'Type a part number.', 'err'); return; }
     if (!body.qty || body.qty <= 0) { setMsg('sal-msg', 'Type a quantity.', 'err'); return; }
     body.price = f('sl-price'); body.disc = f('sl-disc'); body.dneed = v('sl-dneed') || null;
   } else if (t === 'F') {
@@ -409,12 +536,15 @@ async function addSaleLine() {
   addSaleLine.keep = false;
   if (['P', 'F'].includes(t) && v('sl-kit')) { body.kit = parseInt(v('sl-kit'), 10); body.kx = v('sl-kx'); }
   if (['P', 'F'].includes(t) && v('sl-prj')) body.prj = v('sl-prj');
+  if (t === 'P' && document.getElementById('sl-opts').dataset.sku === body.sku) body.options = optRead('sl-opts');
+  else if (t0 === 'P' && v('sl-goes')) body.goes = parseInt(v('sl-goes'), 10);
   try {
     currentSale = await api(`/sales/${currentSale.id}/lines`, 'POST', body);
     setMsg('sal-msg', '');
     ['sl-sku', 'sl-qty', 'sl-price', 'sl-disc', 'sl-txt'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('sl-price').dataset.proposed = '';
     document.getElementById('sl-avail').textContent = '';
+    clearSaleOptions();
     document.getElementById('sl-price').placeholder = t === 'P' ? 'Unit price' : document.getElementById('sl-price').placeholder;
     renderSale();
   } catch (e) { setMsg('sal-msg', esc(e.message), 'err'); }
@@ -449,7 +579,12 @@ async function closeSaleLineShort(line) {
 async function showLineAvailability() {
   const sku = document.getElementById('sl-sku').value.trim().toUpperCase();
   const box = document.getElementById('sl-avail');
-  if (!sku || !currentSale) { box.textContent = ''; return; }
+  if (!sku || !currentSale) { box.textContent = ''; clearSaleOptions(); return; }
+  if (isModel(sku) && document.getElementById('sl-type').value !== 'B') {      // typed as a part: this one has choices
+    document.getElementById('sl-type').value = 'B';
+    onSaleLineType();
+  }
+  if (await saleOptions(sku)) return;       // a model with options: its choices, its price
   try {
     const [rows, pr] = await Promise.all([
       api(`/parts/${enc(sku)}/availability${currentSale.loc ? '?loc_id=' + currentSale.loc : ''}`),
@@ -766,12 +901,58 @@ function lineStatus(l) {
 function madeStatus(l) {
   const o = currentSale;
   if (!l.made || !can('MFG', 1)) return '';
+  if (o.type === 'QO' && l.opts) return '';          // its cost and margin are on the line already
   if (o.type === 'QO') return ` <span class="link" title="Bill of materials + routing for this quantity" onclick="saleEstimate('${esc(l.sku)}', ${l.qty})">estimate</span>`;
   if (o.type !== 'SO') return '';
   const mos = (l.mos || []).map(m => `<span class="link" onclick="goToMos(${m.id})" title="${esc((MO_STAT[m.stat] || [m.stat])[0])}, due ${esc(m.mdue || '')}">${esc(m.num)}</span>`);
+  if (l.stocked) return (mos.length ? ' · ' + mos.join(', ') : '') + ' <span class="hint" style="margin:0;">(in stock)</span>';
   const make = ['CONFIRMED', 'PARTIAL'].includes(o.stat) && l.qty_open > 1e-9 && can('MFG', 2)
     ? ` <button class="act-btn small" onclick="moFromSoLine(${l.id})">Make</button>` : '';
-  return (mos.length ? ' · ' + mos.join(', ') : '') + make;
+  const swap = make && (l.swaps || []).length
+    ? ` <button class="act-btn small primary" title="A finished one in stock becomes this one by changing a few parts" onclick="saleSwapAsk(this, ${l.line})">Swap parts</button>` : '';
+  return (mos.length ? ' · ' + mos.join(', ') : '') + make + swap;
+}
+
+// The finished ones that a few parts turn into this line, under it. One click makes the job for the mechanic.
+function saleSwapAsk(btn, line) {
+  const was = document.getElementById('sls-row');
+  if (was) { const same = was.dataset.line === String(line); was.remove(); if (same) return; }
+  const l = currentSale.lines.find(x => x.line === line), tr = document.createElement('tr');
+  tr.id = 'sls-row'; tr.dataset.line = line;
+  tr.innerHTML = `<td colspan="16"><div class="opt-card" style="position:sticky; left:0; box-sizing:border-box; max-width:min(1250px, calc(100vw - 290px));">
+    <div class="opt-models">${l.swaps.map(s => `<div class="opt-model stock" style="max-width:300px;">${bikePic(s.pic, 170)}<span><b>${esc(s.sku)}</b> ${esc(s.name)}</span>
+      <span>Change the ${swapSay(s)}</span><span class="hint" style="margin:0;">About ${s.mins || '?'} min</span>
+      ${s.missing.length ? `<span style="color:#b26a00;">Not in stock: ${s.missing.map(esc).join(', ')}</span>` : ''}
+      ${s.nums.length ? `<label class="opt-pick">Serial number<select class="small-input">${s.nums.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>` : ''}
+      ${Math.min(s.free, l.qty_open) > 1 ? `<label class="opt-pick">How many<input type="number" class="small-input" style="width:70px;" min="1" max="${Math.min(s.free, l.qty_open)}" step="1" value="1"
+        onchange="const x = this.closest('.opt-model').querySelector('select'); if (x) x.disabled = this.value > 1"></label>` : ''}
+      <button type="button" class="act-btn small primary" onclick='makeSwap(this, ${l.id}, ${esc(JSON.stringify(s.sku))})'>Make the swap</button></div>`).join('')}</div>
+    <div class="hint" style="margin:8px 0 0;">It keeps its serial number and gets this line's reference. The price of the line does not change.</div></div></td>`;
+  btn.closest('tr').after(tr);
+}
+
+async function makeSwap(btn, orl, sku) {
+  const pick = btn.parentElement.querySelector('select'), n = btn.parentElement.querySelector('input'), qty = n ? parseInt(n.value, 10) || 1 : 1;
+  btn.disabled = true;
+  try {
+    const m = await api('/swaps', 'POST', { so_line: orl, sku, num: pick && qty === 1 ? pick.value : null, qty });
+    await goToMos(m.id);
+    setMsg('mo-msg', `${m.all.map(esc).join(', ')} made: print the sheet for the mechanic, then press <b>Swap done</b> when it is finished.`, 'ok');
+  } catch (e) { btn.disabled = false; setMsg('sal-msg', esc(e.message), 'err'); }
+}
+
+// A finished one, sold as it is: nothing to choose.
+async function addStockBuild(sku, loc) {
+  const v = id => document.getElementById(id).value;
+  try {
+    currentSale = await api(`/sales/${currentSale.id}/lines`, 'POST', { ltyp: 'P', sku, qty: 1, loc_id: loc, price: v('sl-price') === '' ? null : parseFloat(v('sl-price')),
+      disc: v('sl-disc') === '' ? null : parseFloat(v('sl-disc')), dneed: v('sl-dneed') || null, prj: v('sl-prj') || null });
+    ['sl-sku', 'sl-qty', 'sl-price', 'sl-disc'].forEach(id => { document.getElementById(id).value = ''; });
+    document.getElementById('sl-avail').textContent = '';
+    clearSaleOptions();
+    renderSale();
+    setMsg('sal-msg', `${esc(sku)} added, from stock.${currentSale.type === 'QO' ? ' A quotation does not hold it: the sales order does.' : ''}`, 'ok');
+  } catch (e) { setMsg('sal-msg', esc(e.message), 'err'); }
 }
 
 async function saleEstimate(sku, qty) {

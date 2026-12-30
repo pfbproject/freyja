@@ -28,6 +28,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from core import begin_write
 
 import auth
 import numbering
@@ -68,16 +69,31 @@ def _invoiced_qty(conn, orl_id):
         "JOIN inh h ON h.id = x.inh AND h.type IN ('CU','CC') WHERE x.orl = ?", (orl_id,)).fetchone()[0]
 
 
+def _invoiced_amt(conn, orl_id):
+    """Net amount of an order line on invoices minus credit notes (a discount: negative)."""
+    return _r2(conn.execute(
+        "SELECT COALESCE(SUM(CASE WHEN h.type = 'CU' THEN x.amt ELSE -x.amt END), 0) FROM inl x "
+        "JOIN inh h ON h.id = x.inh AND h.type IN ('CU','CC') WHERE x.orl = ?", (orl_id,)).fetchone()[0])
+
+
+def _goods_invoiced(conn, so_id):
+    """Net amount of the part lines of an order on invoices minus credit notes."""
+    return conn.execute(
+        "SELECT COALESCE(SUM(CASE WHEN h.type = 'CU' THEN x.amt ELSE -x.amt END), 0) FROM inl x "
+        "JOIN inh h ON h.id = x.inh AND h.type IN ('CU','CC') JOIN orl l ON l.id = x.orl "
+        "WHERE l.orh = ? AND l.ltyp = 'P'", (so_id,)).fetchone()[0]
+
+
 def pending(conn, so_id):
     """What the order still has to invoice (> 0) and to credit, line by line."""
     h = _so(conn, so_id)
     inv, cred = [], []
-    lines = conn.execute("SELECT l.*, p.name AS part_name FROM orl l LEFT JOIN par p ON p.sku = l.sku "
+    lines = conn.execute("SELECT l.*, CASE WHEN p.mdl IS NOT NULL AND p.des IS NOT NULL THEN p.name || ' — ' || p.des ELSE p.name END AS part_name FROM orl l LEFT JOIN par p ON p.sku = l.sku "
                          "WHERE l.orh = ? ORDER BY l.line", (so_id,)).fetchall()
     for l in lines:
         if l["ltyp"] == "P":
             v = conn.execute("SELECT qty_to_inv FROM v_so_line WHERE id = ?", (l["id"],)).fetchone()
-            q = round(v[0], 2) if v else 0
+            q = round(v[0], units.QDEC) if v else 0
             row = {"orl": l["id"], "line": l["line"], "ltyp": "P", "sku": l["sku"], "txt": l["part_name"],
                    "price": l["price"], "disc": l["disc"], "vrat": l["vrat"]}
             if q > 1e-9:
@@ -91,7 +107,8 @@ def pending(conn, so_id):
                             "price": l["price"], "disc": l["disc"], "vrat": l["vrat"], "qty": q,
                             "amt": _r2(q * _net(l["price"], l["disc"]))})
     # Discount lines: a % follows the goods of the document, a fixed amount
-    # goes once, on the first invoice.
+    # goes once, on the first invoice. Goods coming back take their share of a
+    # fixed discount with them: half the goods returned, half the discount.
     for docs in (inv, cred):
         goods = sum(x["amt"] for x in docs)
         if not docs:
@@ -101,8 +118,11 @@ def pending(conn, so_id):
                 continue
             if l["dpct"] is not None:
                 amt = -_r2(goods * l["dpct"] / 100)
-            elif docs is inv and abs(_invoiced_qty(conn, l["id"])) < 1e-9:
+            elif docs is inv and abs(_invoiced_amt(conn, l["id"])) < 0.005:
                 amt = _r2(l["price"] or 0)
+            elif docs is cred:
+                base = _goods_invoiced(conn, so_id)
+                amt = _r2(_invoiced_amt(conn, l["id"]) * min(goods / base, 1)) if base > 0.005 else 0
             else:
                 continue
             if amt:
@@ -154,7 +174,7 @@ def _alloc(conn, orl_id, qty_to_inv):
         q = round(min(left, m["qty"] - _inv_by_mvl(conn, m["id"])), units.QDEC)
         if q > 1e-9:
             out[m["id"]] = q
-            left = round(left - q, 2)
+            left = round(left - q, units.QDEC)
     return out
 
 
@@ -216,7 +236,7 @@ def _order_extras(conn, o, goods):
             continue
         if l["dpct"] is not None:
             amt = -_r2(base * l["dpct"] / 100)
-        elif abs(_invoiced_qty(conn, l["id"])) < 1e-9:
+        elif abs(_invoiced_amt(conn, l["id"])) < 0.005:
             amt = _r2(l["price"] or 0)
         else:
             continue
@@ -268,7 +288,8 @@ def invoice_deliveries(conn, request, mvh_ids, so_id=None):
         raise HTTPException(400, "The deliveries are for different customers — one invoice per customer")
     pend = pending_mvl(conn, heads[0]["trd"], so_id)
     lines = conn.execute(
-        f"""SELECT m.id AS mvl, m.orl, m.sku, h.num AS dl_num, l.orh, l.price, l.disc, l.vrat, p.name AS part_name
+        f"""SELECT m.id AS mvl, m.orl, m.sku, h.num AS dl_num, l.orh, l.price, l.disc, l.vrat, 
+                   CASE WHEN p.mdl IS NOT NULL AND p.des IS NOT NULL THEN p.name || ' — ' || p.des ELSE p.name END AS part_name
             FROM mvl m JOIN mvh h ON h.id = m.mvh JOIN orl l ON l.id = m.orl LEFT JOIN par p ON p.sku = m.sku
             WHERE m.mvh IN ({','.join('?' * len(mvh_ids))}) ORDER BY l.orh, h.ddoc, h.id, m.line""",
         mvh_ids).fetchall()
@@ -385,7 +406,7 @@ def _fees_invoiceable(conn, h, has_parts):
 def invoice_order(so_id: int, request: Request):
     """From the order: its deliveries not invoiced yet (only its own lines),
     or its fees when there is nothing to deliver."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _so(conn, so_id)
         if h["stat"] in ("DRAFT", "CANCELLED"):
@@ -429,7 +450,7 @@ def deliveries_to_invoice(customer: Optional[str] = None):
 @router.post("/api/deliveries/invoice", status_code=201)
 def invoice_delivery_list(body: DeliveriesIn, request: Request):
     """One invoice for one or several deliveries of the same customer."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         inh_id = invoice_deliveries(conn, request, body.ids)
         conn.commit()
@@ -440,7 +461,7 @@ def invoice_delivery_list(body: DeliveriesIn, request: Request):
 
 @router.post("/api/sales/{so_id}/credit", status_code=201)
 def credit_order(so_id: int, request: Request):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         cc = credit_due(conn, so_id, request)
         if not cc:
@@ -453,9 +474,10 @@ def credit_order(so_id: int, request: Request):
 
 @router.post("/api/customer-invoices/{inh_id}/credit", status_code=201)
 def credit_invoice(inh_id: int, request: Request):
-    """Reverse a whole invoice: same lines on a credit note, and the order
-    lines are invoiceable again."""
-    conn = conn_()
+    """Reverse an invoice: same lines on a credit note, and the order lines are
+    invoiceable again. What was already credited (goods returned) is left out,
+    so an invoice is never credited for more than it was."""
+    conn = begin_write(conn_())
     try:
         i = conn.execute("SELECT * FROM inh WHERE id = ?", (inh_id,)).fetchone()
         if not i or i["type"] != "CU":
@@ -466,7 +488,37 @@ def credit_invoice(inh_id: int, request: Request):
         rows = [dict(r) for r in conn.execute(
             "SELECT orl, mvl, ltyp, sku, txt, price, disc, vrat, qty, amt FROM inl WHERE inh = ? ORDER BY line",
             (inh_id,))]
-        cc = _create(conn, request, h, "CC", rows, src=inh_id, note=f"Cancels invoice {i['num']}")
+        left, keep, less = {}, [], False
+        for r in rows:
+            o = r["orl"]
+            if o is None:
+                keep.append(r)
+                continue
+            if r["ltyp"] == "D":                       # a discount is followed by its amount
+                have = left.setdefault(o, _invoiced_amt(conn, o))
+                amt = r["amt"] if abs(r["amt"]) <= abs(have) + 0.005 else have
+                left[o] = _r2(have - amt)
+                if abs(amt) < 0.005:
+                    less = True
+                    continue
+                if amt != r["amt"]:
+                    less = True
+                    r = r | {"amt": amt, "price": amt}
+            else:                                      # parts and fees by their quantity
+                have = left.setdefault(o, round(_invoiced_qty(conn, o), units.QDEC))
+                q = round(min(r["qty"], max(have, 0)), units.QDEC)
+                left[o] = round(have - q, units.QDEC)
+                if q <= 1e-9:
+                    less = True
+                    continue
+                if q < r["qty"] - 1e-9:
+                    less = True
+                    r = r | {"qty": q, "amt": _r2(q * _net(r["price"], r["disc"]))}
+            keep.append(r)
+        if not keep:
+            raise HTTPException(400, f"Everything on {i['num']} has already been credited")
+        cc = _create(conn, request, h, "CC", keep, src=inh_id,
+                     note=f"Cancels what was left of invoice {i['num']}" if less else f"Cancels invoice {i['num']}")
         conn.commit()
         return full(conn, cc)
     finally:

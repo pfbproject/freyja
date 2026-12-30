@@ -31,6 +31,7 @@ from typing import Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from core import begin_write
 
 import tracking
 import audit
@@ -289,7 +290,7 @@ def create_count(body: CountIn, request: Request):
     split = (body.split or "LOC").upper()
     if split not in ("LOC", "BIN", "N"):
         raise HTTPException(400, "Split must be LOC, BIN or N")
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         locs = []
         for lid in dict.fromkeys(body.loc_ids):
@@ -565,7 +566,7 @@ def _check_qty(conn, sku, v, what):
 
 @router.patch("/api/counts/{cnh_id}/lines/{line_id}")
 def update_line(cnh_id: int, line_id: int, body: LineIn, request: Request):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         _open(conn, cnh_id)
         l = conn.execute("SELECT * FROM cnl WHERE id = ? AND cnh = ?", (line_id, cnh_id)).fetchone()
@@ -610,7 +611,7 @@ def update_line(cnh_id: int, line_id: int, body: LineIn, request: Request):
 def refresh_line(cnh_id: int, line_id: int, request: Request):
     """The part moved after the cut-off and the count was taken after that
     movement: take the book qty (and cost) again, now."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         _open(conn, cnh_id)
         l = conn.execute("SELECT * FROM cnl WHERE id = ? AND cnh = ?", (line_id, cnh_id)).fetchone()
@@ -640,7 +641,7 @@ class SheetIn(BaseModel):
 
 @router.patch("/api/counts/{cnh_id}/sheets/{sht}")
 def update_sheet(cnh_id: int, sht: int, body: SheetIn):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         _open(conn, cnh_id)
         trk = audit.track(conn, "cns", "cnh = ? AND sht = ?", (cnh_id, sht)).start()
@@ -668,7 +669,7 @@ class FoundIn(BaseModel):
 def add_found(cnh_id: int, sht: int, body: FoundIn, request: Request):
     """A part found where the sheet did not expect it: added to that sheet,
     with its book qty taken now (0 when the system has none there)."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _open(conn, cnh_id)
         s = conn.execute("SELECT * FROM cns WHERE cnh = ? AND sht = ?", (cnh_id, sht)).fetchone()
@@ -715,7 +716,7 @@ def add_found(cnh_id: int, sht: int, body: FoundIn, request: Request):
 @router.delete("/api/counts/{cnh_id}/lines/{line_id}")
 def delete_found(cnh_id: int, line_id: int):
     """Only a found part added by mistake can be taken off a sheet."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         _open(conn, cnh_id)
         l = conn.execute("SELECT fadd FROM cnl WHERE id = ? AND cnh = ?", (line_id, cnh_id)).fetchone()
@@ -741,7 +742,7 @@ class ActionIn(BaseModel):
 @router.post("/api/counts/{cnh_id}/action")
 def count_action(cnh_id: int, body: ActionIn, request: Request):
     a = (body.action or "").lower()
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _open(conn, cnh_id)
         trk = audit.track(conn, "cnh", "id = ?", (cnh_id,)).start()
@@ -831,15 +832,15 @@ def _post(conn, h, request):
         overs = [l for l in group if l["var"] > 0]
         for s in shorts:
             for o in overs:
-                q = round(min(-left[s["id"]], left[o["id"]]), 2)
+                q = round(min(-left[s["id"]], left[o["id"]]), units.QDEC)
                 if q <= 0:
                     continue
                 w = f"{sku} bin {s['bin'] or '-'} -> {o['bin'] or '-'}"
                 unit, _ = change_status(conn, sku, own, loc, q, sts, s["bin"], sts, o["bin"], today, w)
                 mid = mvline("TR", own, loc, sku, q, unit, s["bin"], o["bin"], sts)
                 conn.execute("UPDATE cnl SET mvl = ? WHERE id IN (?, ?)", (mid, s["id"], o["id"]))
-                left[s["id"]] = round(left[s["id"]] + q, 2)
-                left[o["id"]] = round(left[o["id"]] - q, 2)
+                left[s["id"]] = round(left[s["id"]] + q, units.QDEC)
+                left[o["id"]] = round(left[o["id"]] - q, units.QDEC)
 
     # Everything else: adjustments in / out at the average cost.
     for l in lines:

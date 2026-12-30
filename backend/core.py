@@ -2,11 +2,12 @@
 connection, backups, the version and a few small checks."""
 import os
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import HTTPException
+from pydantic import AfterValidator
 
 ROOT = Path(__file__).resolve().parent.parent
 # SM_DB points the app at another database file (the test suite uses a copy).
@@ -15,7 +16,7 @@ FRONTEND_DIR = ROOT / "frontend"
 
 # The version the frontend checks against, so a browser running yesterday's
 # files is told to reload instead of failing in odd ways.
-APP_VERSION = "1.0.0"   # public version (internal builds up to 5.3 before the first release)
+APP_VERSION = "1.1.0"   # public version (internal builds up to 5.3 before the first release)
 
 
 def get_conn():
@@ -23,6 +24,33 @@ def get_conn():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def begin_write(conn):
+    """Take the write lock BEFORE reading what a document is checked against.
+    Without it two people saving at the same instant both read "5 left" and both
+    post 5. The second one now waits its turn and is checked on fresh figures."""
+    conn.execute("BEGIN IMMEDIATE")
+    return conn
+
+
+# ─── Dates ───
+def check_day(v):
+    """A date typed or sent to the app is YYYY-MM-DD (empty = none). Anything
+    else would be stored as text and break sorting, reports and due dates."""
+    if v is None or not v.strip():
+        return v
+    v = v.strip()
+    try:
+        ok = len(v) == 10 and date.fromisoformat(v).isoformat() == v
+    except ValueError:
+        ok = False
+    if not ok:
+        raise HTTPException(400, f"{v} is not a valid date — use YYYY-MM-DD, e.g. 2026-12-31")
+    return v
+
+
+Day = Annotated[str, AfterValidator(check_day)]
 
 
 # ─── Backups ───

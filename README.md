@@ -33,6 +33,12 @@ clone it, run one command, open a browser.
   and labour, manufacturing orders with real costing, MRP, capacity planning,
   S&OP, equipment rentals, multi-level orders, and **subcontracting** (send
   components out, invoice the difference onto the order).
+- **Options** — size, colour, wheels on a made part: each choice swaps or adds
+  parts, and an order gets its own build with its own cost.
+- **Workshop** — repairs on any brand, warranty per bike and per part, claims on
+  suppliers, and a passport with everything that happened to a bike.
+- **Website** — a plain configurator block for your own site; quote requests come
+  back into Freyja, which never has to be reachable from the internet.
 - **Finance** — balanced, locked journal entries from the documents, account
   determination, VAT, departments and projects, CSV export and a pull API; an
   optional ERPNext connector. Freyja does not keep the books — it hands the
@@ -43,7 +49,7 @@ clone it, run one command, open a browser.
 
 ## Status — what is not built yet
 
-Checked against the code (not the notes) in November 2026. 148 automated tests pass.
+Checked against the code (not the notes) in December 2026. 220 automated tests pass.
 
 **Needed before customers use it in Belgium or France**
 - **Structured e-invoices.** Invoices are PDFs only. Peppol IDs and French
@@ -60,8 +66,8 @@ Checked against the code (not the notes) in November 2026. 148 automated tests p
 - **Volume test.** SQLite runs in WAL mode with a 15 s wait on locks; it has
   not been tested yet with several people posting at the same time on a large
   database (planned for the first week of December 2026).
-- **Webshop access.** The API only accepts a signed-in user's token: there are
-  no API keys for a shop or other system yet.
+- **Webshop access.** The website block asks for quotes; there is no online payment
+  and no API key for other systems yet.
 
 **Functional gaps (on the to-do list)**
 - Wave picking · shop-floor screen · scanning from a phone camera
@@ -74,7 +80,7 @@ Checked against the code (not the notes) in November 2026. 148 automated tests p
 
 ## Install it (Windows)
 
-Download **`Freyja-Setup-1.0.0.exe`** from the
+Download **`Freyja-Setup-1.1.0.exe`** from the
 [Releases](https://github.com/pfbproject/freyja/releases) page and run it. Nothing
 else is needed: Python and everything Freyja uses come inside the installer.
 
@@ -158,6 +164,15 @@ Sign in as **DEMO / demo1234**. The demo has parts, stock, orders, a
 manufacturing order and posted accounts, so you can click around without real
 data. (On Windows PowerShell, set the database with `$env:SM_DB = "data/demo.db"`
 on its own line before the uvicorn command.)
+
+### The bike demo
+
+Double-click `start-bike-demo.bat`: Freyja on <http://localhost:8010> with Hollin, a
+fictional bike maker (**DEMO / demo1234**), and its website on <http://localhost:8090>.
+Starting it again also brings in newer options and pictures; quotes and orders stay.
+`reset-bike-demo.bat` puts it back to its first day.
+Build a bike on the website and ask for a quote, then in Freyja **Sales > Website > Collect now**.
+Tick *Make the quotation automatically* there to skip the click.
 
 ## Configuration (environment variables)
 

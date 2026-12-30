@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 import audit
 import auth
-from core import get_conn
+from core import get_conn, Day, begin_write
 
 router = APIRouter()
 
@@ -59,7 +59,7 @@ def set_status(code: str, body: StatusIn, request: Request):
         raise HTTPException(400, "Status is G (green), O (orange) or R (red)")
     if cst != "G" and not (body.reason or "").strip():
         raise HTTPException(400, "Give the reason for an orange or red status")
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         t = conn.execute("SELECT id FROM trd WHERE code = ?", (code,)).fetchone()
         if not t:
@@ -79,13 +79,13 @@ def set_status(code: str, body: StatusIn, request: Request):
 
 class PaidIn(BaseModel):
     paid: bool = True
-    dpay: Optional[str] = None
+    dpay: Optional[Day] = None
     pref: Optional[str] = None
 
 
 @router.post("/api/invoices/{inh_id}/paid")
 def mark_paid(inh_id: int, body: PaidIn, request: Request):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         i = conn.execute("SELECT id, num, type, mst FROM inh WHERE id = ?", (inh_id,)).fetchone()
         if not i:

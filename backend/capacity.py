@@ -24,7 +24,7 @@ from fastapi import APIRouter, Request
 
 import auth
 import manufacturing as mfg
-from core import get_conn
+from core import get_conn, check_day
 
 router = APIRouter()
 
@@ -155,7 +155,7 @@ def load(conn, d0: date, weeks: int, loc_id=None, mine=None):
 @router.get("/api/mfg/load")
 def get_load(request: Request, start: Optional[str] = None, weeks: int = 12, loc_id: Optional[int] = None):
     weeks = max(1, min(weeks, 52))
-    d0 = date.fromisoformat(start) if start else date.today()
+    d0 = date.fromisoformat(check_day(start)) if start else date.today()
     d0 = d0 - timedelta(days=d0.weekday())                  # Monday
     conn = get_conn()
     try:

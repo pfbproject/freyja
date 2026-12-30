@@ -24,6 +24,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+from core import Day, begin_write
 
 import audit
 import auth
@@ -177,7 +178,7 @@ class PartSupplierIn(BaseModel):
     puni: Optional[str] = None         # purchase unit; empty / the stock unit = sold in the stock unit
     pfac: Optional[float] = None       # stock units in one purchase unit (packs only; standard units are worked out)
     clear: List[str] = []              # fields to empty: ref / price / cur / lead / moq / mult / puni
-    dfrom: Optional[str] = None        # the price is valid from this day (default today; history kept)
+    dfrom: Optional[Day] = None        # the price is valid from this day (default today; history kept)
 
 
 def _purchase_unit(conn, sku: str, puni: Optional[str], pfac: Optional[float]):
@@ -204,7 +205,7 @@ def _set_default(conn, sku: str, psu_id: int):
 
 @router.post("/api/parts/{sku}/suppliers", status_code=201)
 def add_part_supplier(sku: str, body: PartSupplierIn):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         sku = _part(conn, sku)["sku"]
         if not body.supplier:
@@ -242,7 +243,7 @@ def add_part_supplier(sku: str, body: PartSupplierIn):
 
 @router.patch("/api/parts/{sku}/suppliers/{code}")
 def update_part_supplier(sku: str, code: str, body: PartSupplierIn):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         t = _trd(conn, code)
         sku = _part(conn, sku)["sku"]
@@ -311,7 +312,7 @@ def update_part_supplier(sku: str, code: str, body: PartSupplierIn):
 
 @router.delete("/api/parts/{sku}/suppliers/{code}")
 def delete_part_supplier(sku: str, code: str):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         t = _trd(conn, code)
         row = conn.execute("SELECT id, fdef FROM psu WHERE sku = ? AND trd = ?", (sku, t["id"])).fetchone()
@@ -555,7 +556,7 @@ class POCreate(BaseModel):
 @router.post("/api/purchase-orders", status_code=201)
 def create_po(body: POCreate, request: Request):
     """Empty DRAFT PO for an ad-hoc purchase (manual PO)."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         s = _trd(conn, body.supplier.strip(), "S")
         o = _trd(conn, body.own.strip(), "O")
@@ -577,7 +578,7 @@ class ReorderLineIn(BaseModel):
     loc_id: int
     qty: float
     supplier: str
-    dneed: Optional[str] = None     # customer orders waiting: when they need it
+    dneed: Optional[Day] = None     # customer orders waiting: when they need it
 
 
 class FromReorderIn(BaseModel):
@@ -589,7 +590,7 @@ def create_from_reorder(body: FromReorderIn, request: Request):
     """Turn selected reorder lines into DRAFT POs: one per supplier + own company."""
     if not body.lines:
         raise HTTPException(400, "No lines selected")
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         groups = {}
         for ln in body.lines:
@@ -631,7 +632,7 @@ class POAction(BaseModel):
 
 @router.post("/api/purchase-orders/{po_id}/action")
 def po_action(po_id: int, body: POAction, request: Request):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _po_full(conn, po_id)
         trk = audit.order(conn, po_id).start()
@@ -691,8 +692,8 @@ class POLineIn(BaseModel):
     price: Optional[float] = None
     pqty: Optional[float] = None   # qty in the purchase unit (2 BOX) — instead of qty
     pprc: Optional[float] = None   # price per purchase unit — instead of price
-    dexp: Optional[str] = None
-    dneed: Optional[str] = None
+    dexp: Optional[Day] = None
+    dneed: Optional[Day] = None
     fshrt: Optional[int] = None
     fhold: Optional[int] = None    # 1 = put on hold, 0 = release
     hold: Optional[str] = None     # reason for the hold
@@ -701,7 +702,7 @@ class POLineIn(BaseModel):
 
 @router.post("/api/purchase-orders/{po_id}/lines", status_code=201)
 def add_po_line(po_id: int, body: POLineIn):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _po_header(conn, po_id)
         trk = audit.order(conn, po_id).start()
@@ -780,7 +781,7 @@ def _add_extra_line(conn, po_id, t, body):
 
 @router.patch("/api/purchase-orders/{po_id}/lines/{line}")
 def update_po_line(po_id: int, line: int, body: POLineIn):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _po_header(conn, po_id)
         trk = audit.order(conn, po_id).start()
@@ -879,7 +880,7 @@ def update_po_line(po_id: int, line: int, body: POLineIn):
 
 @router.delete("/api/purchase-orders/{po_id}/lines/{line}")
 def delete_po_line(po_id: int, line: int):
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = _po_header(conn, po_id)
         trk = audit.order(conn, po_id).start()
@@ -939,7 +940,7 @@ class ReceiptIn(BaseModel):
     supplier: str
     loc_id: int
     type: str = "RS"                 # RS receipt · RT return to supplier
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     rate: Optional[float] = None     # PO currency -> location currency, when they differ
     note: Optional[str] = None       # reason, for a return
     lines: List[ReceiptLineIn]
@@ -955,7 +956,7 @@ def _receive_into_stock(conn, sku: str, own: int, loc: int, qty: float, unit_cos
 def post_receipt(body: ReceiptIn, request: Request):
     """RS: receive open PO lines. RT: send received goods back to the supplier
     (stock out at the PO line's landed cost; the PO line reopens)."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         mvh_id = _post_receipt(conn, request, body)
         if body.type == "RS":
@@ -1072,7 +1073,7 @@ class ArrivalLineIn(BaseModel):
 
 
 class ArrivalIn(BaseModel):
-    ddoc: Optional[str] = None
+    ddoc: Optional[Day] = None
     note: Optional[str] = None
     lines: List[ArrivalLineIn]
 
@@ -1082,7 +1083,7 @@ def post_arrival(mvh_id: int, body: ArrivalIn, request: Request):
     """Goods in transit have landed: they go from In transit to usable stock at
     the value they already carry (set by the invoice, corrected by any freight
     or customs allocated meanwhile). Part can arrive now and the rest later."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = conn.execute("SELECT m.*, l.full AS loc_full FROM mvh m JOIN loc l ON l.id = m.loc "
                          "WHERE m.id = ? AND m.type = 'RS'", (mvh_id,)).fetchone()
@@ -1135,7 +1136,7 @@ def cancel_receipt_line(mvh_id: int, line: int):
     """Cancel one line of a receipt / return: it stays visible, marked cancelled,
     with no effect on stock. The stock and the average cost go back to where they
     were, the PO line reopens, and the line is no longer invoice-ready."""
-    conn = conn_()
+    conn = begin_write(conn_())
     try:
         h = conn.execute("SELECT id, type, loc, ddoc FROM mvh WHERE id = ? AND type IN ('RS','RT')",
                          (mvh_id,)).fetchone()

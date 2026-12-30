@@ -1,0 +1,21 @@
+FREYJA ON YOUR WEBSITE
+======================
+
+You need a website with PHP (most ordinary hosting and WordPress sites have it).
+
+1. Copy the folder "freyja" to the top folder of your website, so that
+   https://www.your-site.com/freyja/freyja-mailbox.php exists.
+2. In Freyja: Sales > Website > Connection. Type that address, Save, then Test.
+3. Tick "Sold on the website" on a part (Parts > Options), then Publish now.
+4. Open freyja-block.html in a text editor and paste all of it into the page
+   where the builder should appear. It has no styling: it takes the fonts and
+   colours of your own website.
+
+The customer asks for a quote; nothing is paid on the website. Freyja collects
+the requests, and they are then deleted from the website.
+
+Your page should link to your privacy notice: the form asks for a name and an
+email address.
+
+If you make a new key in Freyja, download these files again and replace
+freyja-mailbox.php. Keep that file as Freyja gave it to you.

@@ -5,6 +5,7 @@
 
 let RPT_SOURCES = [];      // [{code, name, des, dom, params, allowed, cols:[{code,label,type}]}]
 let RPT_LIST = [];         // saved reports
+let RPT_BUILDS = '';       // what the configured parts are called here (Bike); empty: there are none
 let RPT_EDIT = null;       // {id|null, name, des, fshr, def}
 let RPT_RUN = null;        // {id|null, def|null, name} — what the run dialog runs
 let RPT_LAST = null;       // {body, result, graph} — the result on screen
@@ -25,6 +26,10 @@ async function goToReports() {
     RPT_LIST = await api('/reports');
     renderReportList();
     setMsg('rpt-msg', '');
+    if (!RPT_BUILDS && can('SAL', 1) && (await api('/models')).length) {
+      RPT_BUILDS = 'Configured parts';
+      try { RPT_BUILDS = (await api('/settings'))['opt.name'] || RPT_BUILDS; } catch (e) { /* the plain name */ }
+    }
   } catch (e) { setMsg('rpt-msg', esc(e.message), 'err'); }
   document.getElementById('rpt-new-btn').style.display = can('RPT', 2) ? '' : 'none';
 }
@@ -272,6 +277,8 @@ function openRunDialog(run) {
       <input type="text" data-answer="${i}" value="${esc(run.answers?.[i] ?? f.val ?? '')}"
              placeholder="${c.type === 'dat' || c.type === 'dtm' ? 'YYYY-MM-DD, today, today-30, som' : 'empty = all'}"></div>`);
   });
+  if (src.cols.some(c => c.code === 'sku') && RPT_BUILDS)
+    asks.push(`<div class="rpt-ask"><label><input type="checkbox" id="rpt-run-builds" ${run.builds ? 'checked' : ''}> ${esc(RPT_BUILDS)} only, no other part</label></div>`);
   document.getElementById('rpt-run-asks').innerHTML = asks.length
     ? '<div class="rpt-run-asks">' + asks.join('') + '</div>' : '<p class="hint">Nothing to ask — it runs as it is.</p>';
   // graph: along a text / date column, the value of a number column
@@ -314,7 +321,8 @@ async function runReportFromDialog() {
   run.graph = document.getElementById('rpt-run-graph').checked
     ? { type: document.getElementById('rpt-run-gtype').value, x: document.getElementById('rpt-run-gx').value,
         y: document.getElementById('rpt-run-gy').value } : null;
-  const body = { answers: run.answers, params: run.params, totals: run.totals };
+  run.builds = !!(document.getElementById('rpt-run-builds') || {}).checked;
+  const body = { answers: run.answers, params: run.params, totals: run.totals, builds: run.builds };
   if (run.graph) body.graph = { x: run.graph.x, y: run.graph.y };
   if (run.id) body.id = run.id; else body.definition = run.def;
   const btn = document.getElementById('rpt-run-go');
@@ -341,7 +349,7 @@ function showReportResult() {
   const { result: r, run } = RPT_LAST;
   document.getElementById('rpt-res-title').textContent = run.name;
   const asked = Object.entries(run.params || {}).concat(Object.entries(run.answers || {}))
-    .filter(([, v]) => v).map(([, v]) => v);
+    .filter(([, v]) => v).map(([, v]) => v).concat(run.builds ? [`${RPT_BUILDS} only`] : []);
   const n = x => Number(x).toLocaleString('en-IE');
   document.getElementById('rpt-res-sub').innerHTML = esc(`${n(r.count)} line(s)`) +
     (r.more ? ` — <b>the first ${n(r.shown)} are shown, Excel has all ${n(r.count)}</b>` : '') +

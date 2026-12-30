@@ -38,7 +38,7 @@ import audit
 import auth
 import currency
 import numbering
-from core import get_conn
+from core import get_conn, Day, begin_write
 
 router = APIRouter()
 
@@ -434,7 +434,7 @@ def _add_line(conn, r, fee, qty, price_base, txt, rmo=None):
 @router.post("/api/rentals", status_code=201)
 def book_rental(body: RentalIn, request: Request):
     import purchasing
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         c = conn.execute("SELECT * FROM ccn WHERE code = ? COLLATE NOCASE", (body.ccn.strip(),)).fetchone()
         if not c:
@@ -495,7 +495,7 @@ class ExtendIn(BaseModel):
 
 @router.post("/api/rentals/{num}/extend")
 def extend_rental(num: str, body: ExtendIn):
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _find(conn, num)
         if r["stat"] != "BOOKED":
@@ -527,7 +527,7 @@ class FeeIn(BaseModel):
 @router.post("/api/rentals/{num}/fee")
 def add_fee(num: str, body: FeeIn):
     """Damage, over-usage… a fee line RNX on the rental's PO, charged to the MO where it happened."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _find(conn, num)
         if r["stat"] in ("SETTLED", "CANCELLED"):
@@ -543,13 +543,13 @@ def add_fee(num: str, body: FeeIn):
 
 
 class ReturnIn(BaseModel):
-    dret: Optional[str] = None         # the last day it was kept (empty = today)
+    dret: Optional[Day] = None         # the last day it was kept (empty = today)
 
 
 @router.post("/api/rentals/{num}/return")
 def return_rental(num: str, body: ReturnIn):
     """Back to the rental company. Kept beyond the booking: the extra days go on the PO (they will be invoiced)."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _find(conn, num)
         if r["stat"] != "BOOKED":
@@ -597,7 +597,7 @@ class SettleIn(BaseModel):
 @router.post("/api/rentals/{num}/settle")
 def settle_rental(num: str, body: SettleIn, request: Request):
     import mo as mo_mod
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _find(conn, num)
         if r["stat"] != "RETURNED":
@@ -639,7 +639,7 @@ def settle_rental(num: str, body: SettleIn, request: Request):
 @router.post("/api/rentals/{num}/cancel")
 def cancel_rental(num: str):
     """Not needed after all: before anything was reported on it. Its draft PO goes with it."""
-    conn = get_conn()
+    conn = begin_write(get_conn())
     try:
         r = _find(conn, num)
         if r["stat"] != "BOOKED":

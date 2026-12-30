@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hollin bikes</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f5c42c;--sun:#fbdc7a;--far:#f2bc20;--mid:#e9ae14;--near:#dd9f0c;--road:#2a2722;--ink:#17140c;--panel:#fff;--line:#c9c4b8;--hot:#c4261d;--on:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-stretch:118%;font-weight:750;line-height:1.05;margin:0;text-wrap:balance}
+a{color:inherit}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+:root{--belt:86px}html{scroll-padding-top:var(--belt)}
+#top>svg *,#scene svg *,#top,#scene,#belt{transition:fill .6s,background-color .6s}
+#belt{position:sticky;top:0;z-index:10;display:flex;align-items:stretch;height:var(--belt);background:#fff;padding-left:max(4vw,16px);overflow-x:auto;scrollbar-width:none}
+#belt::-webkit-scrollbar{display:none}
+#again{flex:none;font:800 28px Archivo,system-ui,sans-serif;font-stretch:125%;border:0;background:none;color:inherit;padding:0 clamp(16px,2.4vw,44px) 0 0;cursor:pointer}
+#bikes{display:flex;flex:1;gap:4px}
+#bikes button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:12px;min-width:118px;max-width:290px;margin:8px 0 0;padding:4px 14px 8px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--ink);font:650 17px/1.15 Archivo,system-ui,sans-serif;text-align:left;cursor:pointer;transition:background-color .3s}
+#bikes button:hover{background:color-mix(in srgb,var(--mine) 35%,#fff)}#bikes button[aria-pressed=true]{background:var(--mine)}
+#bikes button:focus-visible,#again:focus-visible{outline-offset:-4px}
+#bikes img{width:84px;height:54px;object-fit:contain;transition:translate .4s cubic-bezier(.3,1.5,.5,1)}#bikes button[aria-pressed=true] img{translate:5px 0}
+#top{--w:min(66vw,calc((100svh - var(--belt) - 80px)*1.5),1250px);position:relative;height:calc(100svh - var(--belt));min-height:540px;max-height:940px;overflow:hidden;background:var(--bg)}
+#top>svg{position:absolute;inset:0;width:100%;height:100%}
+#road{position:absolute;inset:auto 0 0;height:84px;background:var(--road);overflow:hidden}
+#road i{position:absolute;top:50px;left:0;width:300%;height:6px;background:repeating-linear-gradient(90deg,#f5c42c 0 130px,transparent 130px 270px)}
+#ride{position:absolute;right:max(1vw,8px);bottom:calc(66px - .0608*var(--w));width:var(--w);isolation:isolate}
+#ride::after{content:"";position:absolute;left:11%;right:9%;top:89.6%;height:2.6%;border-radius:50%;background:#000;opacity:.35;z-index:-1}
+#say{position:relative;z-index:2;padding:clamp(20px,6vh,64px) max(4vw,16px) 0;max-width:min(720px,100%)}
+#say h1{font-size:clamp(38px,min(6vw,11svh),92px)}
+#say p{font-size:clamp(17px,1.5vw,21px);margin:16px 0 0;max-width:30ch}
+#paint{display:flex;gap:10px;margin-top:clamp(14px,3svh,28px)}
+#paint button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;padding:0;background:var(--c) content-box;box-shadow:inset 0 0 0 3px transparent;cursor:pointer;background-clip:content-box;padding:4px}
+#paint button[aria-pressed=true]{border-color:var(--ink)}
+#go{position:absolute;z-index:3;left:max(4vw,16px);bottom:18px;display:flex;align-items:center;gap:18px;color:#fff}
+#go a{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;border-radius:6px;background:var(--hot);color:#fff;font-weight:700;font-size:18px;text-decoration:none}
+#go b{background:var(--road);padding:4px 16px;margin-left:-14px;font-size:24px;font-stretch:112%;font-variant-numeric:tabular-nums}
+[data-freyja-picture] img,#freyja-picture img{transition:transform .5s cubic-bezier(.3,1.3,.5,1)}
+[data-freyja-picture] img[data-new],#freyja-picture img[data-new]{animation:fit .5s cubic-bezier(.2,.9,.3,1)}
+.away [data-freyja-picture] img{animation:none;transition:none}
+@keyframes fit{from{opacity:0;translate:0 -7%}}
+main{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start}
+#live{position:absolute;top:0;left:0;padding:clamp(20px,3vw,40px) max(4vw,16px);z-index:1}#live p{margin:0;font-size:18px;max-width:30ch}#live b{display:block;font-size:clamp(40px,5vw,68px);font-stretch:114%;font-weight:750;line-height:1.05;font-variant-numeric:tabular-nums}
+#stage{position:sticky;top:var(--belt);height:calc(100svh - var(--belt));max-height:900px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;background:var(--bg)}
+#scene{display:grid;background:var(--bg);overflow:clip}#scene>*{grid-area:1/1;width:100%}#scene svg{display:block;height:auto}
+#build #fb-models{display:none}
+@media(max-width:1100px){#bikes img{width:64px;height:42px}#bikes button{gap:8px;padding-inline:10px;font-size:16px}}
+@media(max-width:860px){
+:root{--belt:76px}#again{font-size:22px}#bikes button{flex-direction:column;gap:0;min-width:92px;font-size:14px;text-align:center;margin-top:4px;padding:2px 8px 5px;white-space:nowrap}
+#top{--w:min(112vw,calc((100svh - 380px)*1.56));min-height:560px}#ride{right:50%;margin-right:calc(var(--w)/-2)}#say h1{font-size:clamp(34px,10.5vw,54px)}
+#live{display:none}
+main{display:block}#stage{display:contents}#scene{position:sticky;top:var(--belt);z-index:2}}
+</style>
+<nav id="belt" aria-label="Our bikes"><button id="again" title="Ride in again">Hollin</button><div id="bikes"></div></nav>
+<section id="top">
+<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<circle cx="1130" cy="360" r="250" fill="var(--sun)"/><path data-h="0" fill="var(--far)"/><path data-h="1" fill="var(--mid)"/><path data-h="2" fill="var(--near)"/></svg>
+<div id="road"><i></i></div>
+<div id="say" aria-live="polite"><h1></h1><p></p><div id="paint" role="group" aria-label="Colour"></div></div>
+<div id="ride"><div data-freyja-picture></div></div>
+<div id="go"><a href="#build">Build yours</a><b id="now"></b></div>
+</section>
+<main><section id="stage"><div id="live"><b></b><p></p></div><div id="scene"><svg viewBox="0 0 1000 640" aria-hidden="true">
+<g transform="translate(-60 2) scale(.64)"><circle cx="1090" cy="360" r="265" fill="var(--sun)"/><path data-h="0" fill="var(--far)"/><path data-h="1" fill="var(--mid)"/><path data-h="2" fill="var(--near)"/></g>
+<path d="M0 578H1000V640H0Z" fill="var(--road)"/><path d="M60 611H190M330 611H460M600 611H730M870 611H1000" stroke="#f5c42c" stroke-width="5"/>
+<path d="M130 584H930L890 596H170Z" fill="#000" opacity=".35"/></svg><div id="freyja-picture"></div></div></section>
+<style>
+#build{background:var(--panel);padding:clamp(20px,3vw,40px) max(3vw,16px);min-height:100%}
+#build h2{font-size:28px;margin-bottom:18px}
+#build fieldset{border:0;padding:0;margin:0 0 22px}#build legend{padding:0;font-weight:700;margin-bottom:8px}
+#fb-options fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+#fb-options label{position:relative;display:grid;align-content:center;min-height:56px;padding:8px 12px;border:1.5px solid var(--line);border-radius:6px;cursor:pointer;line-height:1.25}
+#fb-options input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+#fb-options label:has(:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}#fb-options label:has(:focus-visible){outline:3px solid var(--hot);outline-offset:2px}
+#fb-options small{font-size:14px;opacity:.75}
+#fb-ready:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 18px}#fb-ready b{flex-basis:100%}#fb-ready p{margin:0}
+#fb-ready button{min-height:44px;padding:8px 14px;font:inherit;border:1.5px solid var(--ink);border-radius:6px;background:none;color:inherit;cursor:pointer}
+#build [data-swatch]{padding-left:46px}#build [data-swatch]::before{content:"";position:absolute;left:12px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:50%;background:var(--swatch);border:1px solid var(--line)}
+#build details{border-top:1.5px solid var(--line)}#build summary{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;min-height:58px;padding:10px 0;cursor:pointer;list-style:none}#build summary::-webkit-details-marker{display:none}
+#build summary b{font-size:18px}#build summary span{flex:1 1 150px;font-size:14px;opacity:.8}#build summary::after{content:"+";font-size:26px;line-height:1}#build details[open] summary::after{content:"−"}#build summary{position:relative;padding-right:28px}#build summary::after{position:absolute;right:4px;top:14px}
+#build [data-off]{opacity:.5;cursor:not-allowed;border-style:dashed}#build [data-off] input{cursor:not-allowed}
+#fb-models select{width:100%;min-height:46px;font:inherit;padding:8px;border-radius:6px}
+#fb-summary{border-block:1.5px solid var(--line);padding:16px 0;margin-bottom:22px}#fb-summary p{margin:0}
+#fb-price{font-size:34px;font-weight:750;font-stretch:112%;line-height:1.1;font-variant-numeric:tabular-nums}
+#fb-you p{margin:0 0 12px}#fb-you label{display:block;margin-bottom:4px}
+#fb-you input,#fb-you textarea{width:100%;min-height:46px;padding:10px 12px;font:inherit;color:inherit;background:transparent;border:1.5px solid var(--line);border-radius:6px}
+#fb-send{width:100%;min-height:54px;border:0;border-radius:6px;background:var(--hot);color:var(--on);font:700 18px Archivo,system-ui,sans-serif;cursor:pointer}#fb-small{margin:10px 0 0;font-size:14px}
+#fb-done:not(:empty){margin-top:18px;padding:16px 18px;background:var(--bg);border-radius:6px;font-weight:600}#fb-done p{margin:0}
+</style>
+<section id="build">
+<!-- Freyja configurator: paste this whole file where the builder should appear.
+     No styling on purpose: fonts, colours and buttons come from your own website.
+     The models, options, prices and pictures come from Freyja (Sales > Website > Publish now). Nothing to change here.
+     To show the picture elsewhere on your page, put <div id="freyja-picture"></div> there
+     (and <div data-freyja-picture></div> wherever you want it a second time).
+     To show one model only, write its part number: <div id="freyja-build" data-model="TITRACK"> -->
+<div id="freyja-build">
+  <form id="fb-form">
+    <h2 id="fb-title"></h2>
+    <p id="fb-models" hidden><label for="fb-model">Model</label> <select id="fb-model"></select></p>
+    <div id="fb-picture-here"></div>
+    <div id="fb-ready" hidden></div>
+    <div id="fb-options"></div>
+    <div id="fb-summary" aria-live="polite">
+      <p id="fb-price"></p>
+      <p id="fb-lead"></p>
+    </div>
+    <fieldset id="fb-you">
+      <legend>Your details</legend>
+      <p><label for="fb-name">Name</label> <input id="fb-name" name="name" autocomplete="name" maxlength="120" required></p>
+      <p><label for="fb-mail">Email</label> <input id="fb-mail" name="email" type="email" autocomplete="email" maxlength="200" required></p>
+      <p><label for="fb-note">Anything we should know?</label> <textarea id="fb-note" name="note" rows="3" maxlength="2000"></textarea></p>
+      <p hidden><label for="fb-website">Leave this empty</label> <input id="fb-website" name="website" tabindex="-1" autocomplete="off"></p>
+    </fieldset>
+    <button id="fb-send" type="submit">Ask for my quote</button>
+    <p id="fb-small">No payment now. We use your details only to answer you.</p>
+  </form>
+  <div id="fb-done" role="status"></div>
+</div>
+<script src="/freyja/freyja-catalogue.js" id="freyja-data"></script>
+<script>
+{
+  const $ = id => document.getElementById(id), C = window.FREYJA_CATALOGUE;
+  const BASE = $('freyja-data').src.replace(/[^/]*$/, '');               // the freyja folder of this website
+  const add = (parent, tag, text, props) => { const e = Object.assign(document.createElement(tag), props); if (text) e.textContent = text; parent.append(e); return e; };
+  const only = $('freyja-build').dataset.model, models = ((C && C.models) || []).filter(m => !only || m.code === only);
+  let M, groups;
+  const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: C.cur, minimumFractionDigits: Math.abs(v - Math.round(v)) < 0.03 ? 0 : 2, maximumFractionDigits: Math.abs(v - Math.round(v)) < 0.03 ? 0 : 2 }).format(v);
+
+  function show(m) {
+    M = m; groups = new Map(); $('fb-model').value = m.code;
+    $('fb-title').textContent = `Build your ${M.name}`;
+    $('fb-options').replaceChildren();
+    for (const o of M.options) {
+      const g = o.group || 'Options';                    // one foldable group per heading, so 5 or 50 options stay readable
+      if (!groups.has(g)) {
+        const d = add($('fb-options'), 'details', '', { open: !groups.size }), h = add(d, 'summary');
+        add(h, 'b', g); h.append(' ');
+        groups.set(g, { now: add(h, 'span'), d });
+      }
+      const f = add(groups.get(g).d, 'fieldset'); f.dataset.option = o.code;
+      add(f, 'legend', o.name);
+      const vals = o.required ? o.values : [{ code: '', name: 'None', default: !o.values.some(v => v.default) }, ...o.values];
+      const start = vals.find(v => v.default) || vals[0];
+      for (const v of vals) {
+        const l = add(f, 'label');
+        if (v.swatch) { l.dataset.swatch = ''; l.style.setProperty('--swatch', v.swatch); }
+        const i = add(l, 'input', '', { type: 'radio', name: o.code, value: v.code, id: `fb-${o.code}-${v.code || 'none'}`, checked: v === start });
+        add(l, 'span', ` ${v.name} `);
+        const say = [v.price ? `${v.price > 0 ? '+' : '−'} ${money(Math.abs(v.price))}` : '', v.note].filter(Boolean).join(' · ');
+        const small = add(l, 'small', say);
+        i.freyja = { o, v, l, small, say };
+      }
+    }
+    ready();
+    refresh();
+  }
+  // The finished ones in the shop (Freyja > Sales > Website, a tick): one button each, named by what makes it different.
+  const isReady = ch => (M.ready || []).some(r => Object.keys({ ...r, ...ch }).every(k => (r[k] || '') === (ch[k] || '')));
+  function ready() {
+    const box = $('fb-ready');
+    box.replaceChildren(); box.hidden = !(M.ready || []).length;
+    if (box.hidden) return;
+    add(box, 'b', 'Ready now');
+    for (const r of M.ready) {
+      const said = M.options.filter((o, n) => r[o.code] && (n < 2 || !(o.values.find(v => v.default) || {}).code || r[o.code] !== o.values.find(v => v.default).code))
+        .map(o => o.values.find(v => v.code === r[o.code]).name);
+      add(add(box, 'p'), 'button', said.join(', '), { type: 'button', onclick: () => window.freyjaBuild.set(r) });
+    }
+  }
+  const inputs = () => [...$('fb-options').querySelectorAll('input')].filter(i => i.freyja);
+  const picked = () => inputs().filter(i => i.checked && i.value).map(i => i.freyja);
+  const key = x => `${x.o.code}=${x.v.code}`;
+
+  // Do the parts behind the choices fit together? Each part says what it is and what it accepts (Parts > Specs in Freyja);
+  // every limit is compared with the other parts. Freyja checks the same again (partspecs.py) when the request arrives.
+  function clashes(choices) {
+    const on = c => { const [o, v] = c.split('='); return choices[o] === v; }, out = [];
+    const parts = ((M.fit && M.fit.parts) || []).filter(q => (!q.on || on(q.on)) && (!q.with || on(q.with)) && !q.off.some(([c, w]) => on(c) && (!w || on(w))));
+    for (const a of parts) for (const [act, spec, want] of a.needs) for (const b of parts) {
+      const has = b.id !== a.id && b.is[spec];
+      if (!has) continue;
+      const n = has.filter(v => v !== '' && !isNaN(v)).map(Number);
+      const bad = act === 'IN' ? !has.some(v => want.includes(v)) : n.length > 0 && (act === 'MAX' ? Math.max(...n) > +want[0] : Math.min(...n) < +want[0]);
+      if (bad) out.push({ id: [a.id, b.id, act, spec].join(), a, b, act, spec, want, has });
+    }
+    return out;
+  }
+  function misfit(x, choices) {
+    if (!M.fit) return '';
+    const without = { ...choices };
+    delete without[x.o.code];
+    const before = new Set(clashes(without).map(c => c.id));
+    const c = clashes({ ...choices, [x.o.code]: x.v.code }).find(c => !before.has(c.id));
+    if (!c) return '';
+    const mine = q => [q.on, q.with].some(k => k && k.startsWith(x.o.code + '=')), other = mine(c.a) ? c.b : c.a;
+    const [oc, vc] = (other.on || '').split('='), o = M.options.find(y => y.code === oc), v = o && o !== x.o && o.values.find(y => y.code === vc);
+    const name = M.fit.names[c.spec], low = /^.[a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name;
+    const limit = c.act === 'IN' ? `needs ${c.want.join(' or ')}` : `${c.want[0]} at ${c.act === 'MAX' ? 'most' : 'least'}`;
+    return `${v ? `Not with ${o.name.toLowerCase()} ${v.name}` : `Does not fit the ${M.name}`}: ${low} is ${c.has.join(' / ')}, ${limit}`;
+  }
+
+  // A choice that does not go with what is chosen elsewhere is greyed out, and says with what.
+  function rules() {
+    const now = picked(), choices = Object.fromEntries(now.map(x => [x.o.code, x.v.code]));
+    for (const i of inputs()) {
+      const x = i.freyja, me = key(x);
+      const no = i.value && !i.checked && now.find(y => y.o !== x.o && ((x.v.not_with || []).includes(key(y)) || (y.v.not_with || []).includes(me)));
+      const why = !i.value || i.checked ? '' : no ? `Not with ${no.o.name.toLowerCase()} ${no.v.name}` : misfit(x, choices);
+      i.disabled = !!why;
+      x.l.toggleAttribute('data-off', i.disabled);
+      x.small.textContent = why || x.say;
+    }
+  }
+  // The picture: the see-through images of the chosen options, one on top of the other. A choice without an image changes
+  // nothing. A choice can also shift layers: a longer stem carries the handlebar further.
+  const pics = [$('freyja-picture') || $('fb-picture-here'), ...document.querySelectorAll('[data-freyja-picture]')];
+  function paint(p, choices) {
+    const on = p.flatMap(x => x.v.pictures || []).filter(q => { const [o, v] = (q.with || '').split('='); return !o || choices[o] === v; }).sort((a, b) => a.z - b.z);
+    if (M.picture) on.unshift({ img: M.picture, z: 0 });
+    const moves = p.flatMap(x => x.v.moves || []);
+    for (const box of pics) {
+      box.style.display = 'grid';
+      const have = new Map([...box.children].map(e => [e.dataset.img, e])), first = !have.size;
+      const want = on.map(q => {
+        const e = have.get(q.img) || Object.assign(new Image(), { src: BASE + q.img, alt: '', style: 'grid-area:1/1;width:100%;height:auto' });
+        const by = moves.filter(m => q.z >= m.first && q.z <= m.last);
+        e.toggleAttribute('data-new', !first && !have.has(q.img));     // for the website's own effects
+        e.dataset.img = q.img; e.dataset.layer = q.z;
+        e.style.transform = `translate(${by.reduce((t, m) => t + m.x, 0)}%, ${by.reduce((t, m) => t + m.y, 0)}%)`;
+        return e;
+      });
+      for (const e of have.values()) if (!want.includes(e)) e.remove();
+      want.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });
+      box.setAttribute('role', 'img');
+      box.setAttribute('aria-label', `${M.name}: ${p.map(x => `${x.o.name} ${x.v.name}`).join(', ')}`);
+    }
+  }
+  function state() {
+    const p = picked();
+    return { model: M.code, choices: Object.fromEntries(p.map(x => [x.o.code, x.v.code])), ready: isReady(Object.fromEntries(p.map(x => [x.o.code, x.v.code]))), names: p.map(x => [x.o.name, x.v.name]),
+      price: M.price === null ? null : Math.round((M.price + p.reduce((t, x) => t + (x.v.price || 0), 0)) * 100) / 100,
+      weeks: M.weeks ? M.weeks + Math.max(0, ...p.map(x => x.v.weeks || 0)) : null };
+  }
+  function refresh() {
+    rules();
+    const s = state(), p = picked();
+    paint(p, s.choices);
+    for (const [g, x] of groups) x.now.textContent = p.filter(y => (y.o.group || 'Options') === g).map(y => y.v.name).join(', ') || 'None';
+    $('fb-price').textContent = s.price === null ? 'Price on request' : money(s.price) + (C.vat ? ' incl. VAT' : ' excl. VAT');
+    $('fb-lead').textContent = s.ready ? 'In stock, ready now' : s.weeks ? `Ready in about ${s.weeks} weeks` : '';
+    document.dispatchEvent(new CustomEvent('freyja:change', { detail: s }));
+  }
+  $('fb-options').addEventListener('change', refresh);
+
+  if (!models.length) {
+    $('fb-form').hidden = true;
+    add($('fb-done'), 'p', 'The builder is not ready yet. Please come back soon.');
+  } else {
+    if (models.length > 1) {
+      $('fb-models').hidden = false;
+      for (const m of models) add($('fb-model'), 'option', m.name, { value: m.code });
+      $('fb-model').addEventListener('change', e => show(models.find(m => m.code === e.target.value)));
+    }
+    show(models[0]);
+  }
+
+  $('fb-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const s = state(), box = $('fb-done'), b = $('fb-send');
+    box.textContent = ''; b.disabled = true;
+    try {
+      const r = await fetch(BASE + 'freyja-mailbox.php?do=send', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: s.model, choices: s.choices, price_shown: s.price, cur: C.cur, name: $('fb-name').value, email: $('fb-mail').value,
+          note: $('fb-note').value, website: $('fb-website').value }) });
+      if (!r.ok) throw r.status;
+      add(box, 'p', 'Thank you! We have your build and will send your quote by email.');
+      $('fb-note').value = '';
+      document.dispatchEvent(new CustomEvent('freyja:sent', { detail: s }));
+    } catch (x) {
+      add(box, 'p', x === 429 ? 'You have sent several requests already. Please try again in an hour.' : 'Your request did not go through. Please try again, or write to us.');
+    }
+    b.disabled = false;
+  });
+  // For the website: freyjaBuild.set({ COL: 'BLU', WHL: 'ZIPP' }) shows a ready-made build; what is not named takes its default.
+  // freyjaBuild.model('TITRACK', { COL: 'BLU' }) goes to another model, for tabs or pictures of your own; freyjaBuild.models lists them.
+  window.freyjaBuild = {
+    models,
+    model: (code, choices) => {
+      const m = models.find(x => x.code === code);
+      if (!m) return;
+      $('fb-done').textContent = '';
+      show(m);
+      if (choices) window.freyjaBuild.set(choices);
+    },
+    refresh: () => M && refresh(),
+    set: choices => {
+      if (!M) return;
+      const all = inputs();
+      for (const o of M.options) {
+        const mine = all.filter(i => i.name === o.code), d = o.values.find(v => v.default);
+        (mine.find(i => i.value === choices[o.code]) || mine.find(i => i.value === (d ? d.code : '')) || mine[0]).checked = true;
+      }
+      refresh();
+    },
+  };
+}
+</script>
+</section></main>
+<style>
+#after{background:var(--road);color:#fdf3d3;padding:clamp(32px,5vw,64px) max(4vw,16px)}#after h2{font-size:32px;margin-bottom:22px}
+#after ol{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:24px 40px}#after li{border-top:4px solid #f5c42c;padding-top:12px;max-width:44ch}#after b{display:block;font-size:20px}
+footer{padding:20px max(4vw,16px);font-size:14px}
+</style>
+<section id="after"><h2>What happens next</h2><ol>
+<li><b>We read your build</b>A person checks the size and parts with you, by email or phone.</li>
+<li><b>You get a quote</b>It has the final price and delivery date. You are free to change it or say no.</li>
+<li><b>We build it</b>Once you accept, we order your parts, paint the frame and assemble the bike.</li></ol></section>
+<footer>Hollin is a fictional brand, made to show Freyja. Prices, sizes and lead times are examples.</footer>
+<script>
+{
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// The landscapes: three hills each, from far to near.
+const pines = (y, step, h) => { let d = `M-300 900V${y}`, k = 0; for (let x = -300; x < 2000; x += step) { const t = y - h * [1, .62, .85, .5, .95, .7][k++ % 6]; d += `L${x + step * .5} ${t}L${x + step} ${y}`; } return d + 'V900Z'; };
+const town = (y, list) => { let d = `M-300 900V${y}`, x = -300, k = 0; while (x < 2000) { const [w, h] = list[k++ % list.length]; d += `V${y - h}H${x += w}`; } return d + 'V900Z'; };
+// What belongs to this website for each bike: a title, a landscape, and the build shown first. Everything else (names, texts, options, prices,
+// pictures) comes from Freyja. A bike that is not listed here still gets its tab, with the yellow hills and Freyja's own default choices.
+const HERE = {
+  R1: { title: 'Built for tarmac', colours: { bg: '#a9d9ee', sun: '#fff4c9', far: '#8bc7e2', mid: '#66b0d3', near: '#ead9a4' },
+    hills: ['M-300 500Q60 400 400 490T1000 450T1500 500T2000 440V900H-300Z', 'M-300 610H2000V900H-300Z', 'M-300 745Q260 660 760 720T1500 690T2000 720V900H-300Z'],
+    build: { COL: 'RED', WHL: 'CRB' } },
+  T1: { title: 'Built for a long weekend', colours: { bg: '#f6b48d', sun: '#ffe3b0', far: '#ef9d78', mid: '#e08767', near: '#c9705a' },
+    hills: ['M-300 540Q-40 330 260 480T760 390T1240 470T1640 350T2000 470V900H-300Z', 'M-300 660Q120 540 520 630T1240 580T2000 620V900H-300Z', pines(790, 74, 170)],
+    build: { COL: 'GRN', BGF: 'YES', BGS: 'YES', BGR: 'YES', RCK: 'PAN', MUD: 'YES', TYR: 'TAN', STM: 'SIL', TAP: 'TAN', SAD: 'LTH', PST: 'SIL', CRK: 'SIL' } },
+  G1: { title: 'Built for gravel', colours: { bg: '#f5c42c', sun: '#fbdc7a', far: '#f2bc20', mid: '#e9ae14', near: '#dd9f0c' },
+    hills: ['M-300 560Q-60 380 190 500T640 430T1120 520T1560 400T2000 520V900H-300Z', 'M-300 680Q40 520 380 620T980 590T1500 650T2000 560V900H-300Z', 'M-300 780Q160 660 620 740T1360 700T2000 760V900H-300Z'],
+    build: { COL: 'BLU', TYR: 'TAN', STM: 'SIL', BAR: 'FLR', TAP: 'TAN', SAD: 'LTH', PST: 'SIL', CRK: 'SIL', BTL: 'YES' } },
+  M1: { title: 'Built for the mountain', colours: { bg: '#cfe3b6', sun: '#f7f3cd', far: '#aecf97', mid: '#8bb976', near: '#6ba15b' },
+    hills: ['M-300 560L-60 330L90 450L300 210L520 430L690 320L900 520L1120 260L1330 450L1520 300L1760 520L2000 340V900H-300Z', 'M-300 700L-20 540L220 650L470 500L760 660L1030 560L1290 680L1560 520L2000 690V900H-300Z', pines(780, 58, 120)],
+    build: { COL: 'ORG', FRK: '140', PST: 'DRP', TYR: 'TAN', GRI: 'ORG', PED: 'FLT' } },
+  C1: { title: 'Built for every day', colours: { bg: '#d6cef0', sun: '#f7f0ff', far: '#c3b8e6', mid: '#ac9edb', near: '#9485ca' },
+    hills: [town(520, [[90, 120], [60, 210], [110, 80], [70, 260], [130, 150], [50, 40], [100, 190]]), town(640, [[120, 90], [80, 160], [140, 60], [60, 200], [110, 110], [160, 40]]), town(780, [[170, 70], [90, 130], [130, 40], [100, 160], [150, 90], [60, 30]])],
+    build: { COL: 'MNT', BSK: 'WCK', RCK: 'YES', LGT: 'YES', TYR: 'CRM', GRI: 'BRN', SAD: 'LTH', CRK: 'CRM' } } };
+const ORDER = ['R1', 'T1', 'G1', 'M1', 'C1'];
+const bikes = window.freyjaBuild ? [...freyjaBuild.models].sort((a, b) => (ORDER.indexOf(a.code) + 99) % 99 - (ORDER.indexOf(b.code) + 99) % 99) : [];
+const here = c => HERE[c] || { ...HERE.G1, title: '', build: null };
+const money = (v, c) => new Intl.NumberFormat(undefined, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(v);
+const box = document.querySelector('[data-freyja-picture]'), top_ = $('top'), say = $('say');
+let now, busy = false, next;
+
+for (const m of bikes) {
+  const b = document.createElement('button'), i = new Image();
+  i.alt = ''; i.onerror = () => i.remove(); i.src = `bikes/${m.code}.webp`;
+  b.dataset.bike = m.code; b.style.setProperty('--mine', here(m.code).colours.bg);
+  b.append(i, m.name.replace(/^Hollin /, ''));
+  b.onclick = () => go(m.code);
+  $('bikes').append(b);
+}
+
+// Everything that changes with the bike, except the picture.
+function dress(code) {
+  const m = bikes.find(x => x.code === code), h = here(code), first = !now;
+  now = code;
+  for (const [k, v] of Object.entries(h.colours)) document.documentElement.style.setProperty('--' + k, v);
+  document.querySelectorAll('[data-h]').forEach(p => {
+    p.setAttribute('d', h.hills[p.dataset.h]);
+    if (!first && !still) p.animate([{ transform: `translateY(${120 + 90 * p.dataset.h}px)` }, { transform: 'none' }], { duration: 700 + 120 * p.dataset.h, easing: 'cubic-bezier(.2,.9,.3,1)' });
+  });
+  for (const b of $('bikes').children) {
+    b.setAttribute('aria-pressed', b.dataset.bike === code);
+    if (b.dataset.bike === code) $('belt').scrollTo({ left: b.offsetLeft - ($('belt').clientWidth - b.offsetWidth) / 2, behavior: still ? 'auto' : 'smooth' });
+  }
+  say.children[0].textContent = h.title || m.name;
+  say.children[1].textContent = m.text || '';
+  if (!first && !still) [...say.children].forEach((e, k) => e.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 450, delay: k * 70, easing: 'ease-out', fill: 'backwards' }));
+  const col = m.options.find(o => o.values.some(v => v.swatch));
+  $('paint').replaceChildren(...(col ? col.values : []).map(v => {
+    const b = document.createElement('button');
+    b.style.setProperty('--c', v.swatch); b.title = v.name; b.setAttribute('aria-label', v.name); b.dataset.pick = `fb-${col.code}-${v.code}`;
+    b.onclick = () => $(b.dataset.pick).click();
+    return b;
+  }));
+}
+document.addEventListener('freyja:change', ({ detail: s }) => {
+  if (s.model !== now) dress(s.model);
+  const p = s.price !== null ? money(s.price, FREYJA_CATALOGUE.cur) : '';
+  $('now').textContent = $('live').children[0].textContent = p;
+  $('live').children[1].textContent = `${s.names.slice(0, 2).map(n => n[1]).join(', ')}${s.ready ? ', in stock, ready now' : s.weeks ? `, ready in about ${s.weeks} weeks` : ''}`;
+  for (const b of $('paint').children) b.setAttribute('aria-pressed', $(b.dataset.pick).checked);
+});
+
+// The bike rolls from one place to another (in pixels from where it stands), its wheels turning as fast as the road goes by.
+async function roll(from, to, duration, easing) {
+  const imgs = [...box.children], w = box.clientWidth, t = { duration, easing, fill: 'both' }, all = [], extra = [];
+  await Promise.all(imgs.map(i => i.decode().catch(() => 0)));
+  const angle = x => x / (2 * Math.PI * w * .147) * 360;
+  for (const i of imgs.filter(i => +i.dataset.layer <= 2)) for (const x of [.245, .765]) {
+    const c = i.cloneNode(); c.removeAttribute('data-new'); c.style.visibility = 'visible'; c.style.clipPath = `circle(${w * .151}px at ${x * 100}% 67.5%)`; c.style.transformOrigin = `${x * 100}% 67.5%`;
+    i.after(c); extra.push(c);
+    all.push(c.animate([{ transform: `rotate(${angle(from)}deg)` }, { transform: `rotate(${angle(to)}deg)` }], t));
+  }
+  extra.forEach(c => { c.previousElementSibling.dataset.layer <= 2 && !extra.includes(c.previousElementSibling) && (c.previousElementSibling.style.visibility = 'hidden'); });
+  const ride = $('ride').animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], t);
+  $('ride').style.visibility = '';
+  const far = Math.min(Math.abs(to - from), innerWidth * 1.6) % 270 + 540;
+  all.push(ride, $('road').firstChild.animate([{ transform: 'none' }, { transform: `translateX(${-far}px)` }], t));
+  await ride.finished.catch(() => 0);
+  if (to) $('ride').style.visibility = 'hidden';
+  all.forEach(a => a.cancel()); extra.forEach(c => c.remove()); imgs.forEach(i => { i.style.visibility = ''; });
+}
+const rideIn = () => still ? 0 : roll(-($('ride').getBoundingClientRect().right + 40), 0, 1900, 'cubic-bezier(.12,.6,.25,1)');
+const rideOut = () => still ? 0 : roll(0, innerWidth - $('ride').getBoundingClientRect().left + 40, 650, 'cubic-bezier(.5,0,.9,.6)');
+
+// To another bike. At the top of the page the old one rides away and the new one rides in; further down it just takes its place.
+async function go(code) {
+  next = code;
+  if (busy) return;
+  busy = true;
+  while (next && next !== now) {
+    const c = next, seen = top_.getBoundingClientRect().bottom > innerHeight * .45;
+    if (seen && now) await rideOut();
+    top_.classList.add('away');
+    freyjaBuild.model(c, here(c).build || {});
+    if (seen) await rideIn();
+    $('ride').style.visibility = ''; top_.classList.remove('away');
+  }
+  busy = false;
+}
+$('again').onclick = async () => { scrollTo(0, 0); if (busy) return; busy = true; await rideIn(); busy = false; if (next !== now) go(next); };
+// The address can name the bike to open with: http://localhost:8090/#M1
+if (bikes.length) go((bikes.find(b => '#' + b.code === location.hash) || bikes[0]).code);
+}
+</script>
+</body></html>

@@ -3,6 +3,97 @@
 All notable changes to Freyja. Versions follow [Semantic Versioning](https://semver.org):
 MAJOR.MINOR.PATCH — a MINOR adds features, a PATCH only fixes.
 
+## [1.1.0] — 2026-12-30
+
+New tables and columns, added on their own at the first start (a backup is taken before).
+
+- **Options on a made part** (Parts > Options): size, colour, wheels… An option is a
+  parameter; each choice says which parts it adds, uses instead of another, or leaves
+  out of the bill of materials, and what it adds to the price. A change can depend on a
+  second choice (a frame bought painted is one part per size and colour).
+- **Specs** (Parts > Specs): what a part is (rim depth 60) and what it accepts from the others
+  (rim depth 40 at most). Freyja compares the parts of a build, so nobody writes rules
+  between two parts. What does not fit is greyed out on the website with the reason, refused
+  on a quotation or an order, and checked again when a quotation is accepted, before the
+  part number and bill of materials are made. A spec nobody filled in blocks nothing: the
+  quotation says it could not be checked. The names are yours: Parameters > Codes > Specs.
+- **A line of its own for what is configured** (a bike): pick the model by its picture, then its
+  choices. A part with options is one, whatever it is; any other part stays a part line. Your
+  name for it is in Parameters > General > Configured parts (Bike, Table, Door…).
+- **Bikes in stock**: pick a model and the finished ones nobody ordered come first, with their picture, options and serial
+  number: *Sell this one*. A bike on any sales order, even a draft, is not offered. If the choices made are those of a
+  finished bike, Freyja says so.
+- **Parts swap**: a customer wants the bike in the workshop, with other wheels. Tick on an option that it *can be changed on a
+  finished one* and how many minutes it takes (Parts > Options). While you choose, Freyja says which bike can become it; on
+  the confirmed order, *Swap parts* makes the job and its one-page sheet for the mechanic. *Swap done* takes the new parts out,
+  puts the old ones back into stock at their value, and gives the bike its new reference with the same serial number. Its
+  cost is bike + new parts + labour − old parts; the sale price does not move. Several at once, or for your own stock without
+  an order (Parts > Options > Try it).
+- **Workshop** (new menu): a bike of any brand comes in, with what is wrong, a day and a mechanic. Parts and labour are noted, and
+  each line says who pays: the **customer**, the **warranty** or **you** (goodwill). *Finished* takes the parts out of stock, makes
+  the sales order of what the customer pays, ready to invoice, and prints a report. The planning shows the minutes booked per
+  mechanic and day against the minutes they have.
+- **Warranty**: months on a bike and on any part (Parts > Parts info), counted from the delivery. Freyja proposes who pays.
+- **Warranty claims on suppliers**: one opens for each part changed under warranty, when the job is finished, or before with *Claim
+  now* when the supplier has to agree first or sends the part. Refused, or accepted: a replacement part (it comes into stock), a
+  credit and money for the labour, in any mix. The money becomes the supplier's credit note, with its VAT, and goes to the accounts.
+  The job shows what it really cost you.
+- **Bike passport**: type a serial number and see what is on that bike today, each part's serial number and warranty, who has it,
+  and its history: made, swapped, delivered, repaired. Note the number of a motor or a crankset by hand if it was not tracked.
+- **A spare for a bike on the same quotation** (a second wheelset): say which line it goes with and Freyja checks that it fits.
+- **Bikes in stock on the website**: a tick in Sales > Website shows the finished ones as *Ready now*. Off unless you tick it.
+- **Specs from Excel** (Parameters > Import) and **bikes only** when you run a report.
+- **Edit a line** of a quotation or a draft order: the options of a bike (quotation), quantity,
+  price, discount, date needed and description, in one place under the line. The boxes that
+  could already be changed in the table now look like boxes.
+- **Builds.** On a sales order the choices give a **build** with its own bill of materials,
+  routing, stock and cost, numbered model, size, counter: `TITRACK-M001` (a counter per
+  size; tick which option goes into the number). The same choices give the same build
+  again. Changing an option never changes a build already sold.
+- **Names stay short**: a build is called model, size and what you tick *in the name*
+  ("Hollin G1 Medium, Harbour blue"); its description holds the whole configuration, which
+  is printed small under the name on quotations and orders, and written on invoices.
+- **Quotations keep only the choices**, with their estimated cost and margin; the build is
+  made when the quotation is accepted, at the price agreed.
+- **Choices that do not go together** (rear rack, carbon wheels) are refused, with the reason.
+- **Website** (Sales > Website): tick *Sold on the website* on a part, publish, and a plain
+  HTML block in any page lets visitors build it, see the price and ask for a quote.
+  Requests are collected by Freyja and become a quotation in one click. Between the two:
+  one small PHP file on your own hosting. Components, costs and suppliers are
+  never published, stock only if you tick it, and never how many. Pictures: one per product, per colour, or see-through layers per choice.
+  A choice can also move layers (a longer stem carries the handlebar further).
+- **The customer's bike on the documents**: a line with options shows its picture on the quotation, the order,
+  their PDF and the manufacturing order. It is kept as it was when the quotation was sent.
+- **Quotations on their own**: a tick in Sales > Website turns each request into a draft quotation. You check it
+  and send it. A changed price or a choice no longer offered waits for you, with the reason.
+- **Quotations for prospects**: somebody new from the website is a prospect, and a customer once they accept.
+- **Five bikes in the demo**: road, long weekend, gravel, MTB and city, each with serial numbers,
+  its bill of materials and its own options; the website shows them as tabs.
+- **Bike demo**: `start-bike-demo.bat` opens Freyja with a fictional bike maker, and its
+  website next to it, on this computer only.
+
+## [1.0.1] — included in 1.1.0
+
+Fixes only, no change to the database.
+
+- **Credit notes, fixed discount**: goods coming back take their share of a fixed
+  order discount with them. A full return used to be credited without it (invoiced
+  80, credited 100).
+- **Invoices and credit notes in kg, m, l**: quantities keep their 3 decimals
+  (1.125 kg was credited as 1.12; a very small return got no credit note).
+- **Crediting an invoice after a partial return** credits only what was left of it.
+- **Two people saving at the same instant** can no longer deliver, invoice or
+  receive the same thing twice, or collide on a document number.
+- **Returns**: the return and its credit note are saved together, or not at all.
+- **Deliveries**: the total per order line is checked when a line comes twice; the
+  customer and the warehouse must be those of the order.
+- **Quotations**: an accepted quotation can no longer be rejected, cancelled or
+  accepted again. A sales order is confirmed, never "sent" past its checks.
+- **Order lines**: closing a line short can no longer change the price of
+  something already delivered.
+- **Dates** that are not YYYY-MM-DD are refused with a clear message.
+- Capacity, load and S&OP comparison no longer fail on a wrong date or scenario.
+
 ## [1.0.0] — 2026-12-01
 
 First public release. Internal builds up to 5.3 came before it; their history is

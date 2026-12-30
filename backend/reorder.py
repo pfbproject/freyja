@@ -178,7 +178,7 @@ def get_reorder_list(
         mo_by_key: dict = {}
         for r in conn.execute(
                 "SELECT o.num, o.msku AS sku, o.loc, o.stat, o.mdue, o.mqty - COALESCE((SELECT SUM(ml.qty) FROM mvl ml "
-                "JOIN mvh mh ON mh.id = ml.mvh AND mh.type = 'MR' WHERE mh.mor = o.id AND ml.fcan = 0), 0) AS qleft "
+                "JOIN mvh mh ON mh.id = ml.mvh AND mh.type = 'MR' WHERE mh.mor = o.id AND ml.sku = o.msku AND ml.fcan = 0), 0) AS qleft "
                 "FROM orh o WHERE o.type = 'MO' AND o.stat IN ('DRAFT','CONFIRMED','PARTIAL')"):
             if r["qleft"] <= 1e-9:
                 continue

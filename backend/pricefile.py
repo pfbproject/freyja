@@ -40,7 +40,7 @@ import audit
 import auth
 import currency
 import xlsx
-from core import get_conn, resolve_sku
+from core import get_conn, resolve_sku, Day
 
 router = APIRouter()
 
@@ -138,7 +138,7 @@ class FileIn(BaseModel):
     hrow: int = 1                        # the row of the headers
     map: Optional[Dict[str, str]] = None  # {field: their header}; empty = the saved layout / a guess
     cur: Optional[str] = None            # the file's currency when it has no column for it
-    dfrom: Optional[str] = None          # the price list is valid from (empty = today)
+    dfrom: Optional[Day] = None          # the price list is valid from (empty = today)
     tolp: Optional[float] = None         # held over ± this % (empty = the layout's, else 20)
     fnew: Optional[bool] = None          # create the parts we do not have
     accept_held: bool = False            # import: write the held lines too

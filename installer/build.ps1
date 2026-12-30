@@ -71,6 +71,8 @@ Copy-Item -Recurse (Join-Path $Root "docs") $App
 New-Item -ItemType Directory -Force -Path "$App\backend", "$App\frontend" | Out-Null
 Copy-Item (Join-Path $Root "backend\*.py"), (Join-Path $Root "backend\*.sql") "$App\backend"
 Copy-Item -Recurse (Join-Path $Root "frontend\*") "$App\frontend"
+New-Item -ItemType Directory -Force -Path "$App\website" | Out-Null
+Copy-Item (Join-Path $Root "website\freyja-mailbox.php"), (Join-Path $Root "website\freyja-block.html"), (Join-Path $Root "website\READ-ME.txt") "$App\website"
 # never ship: the old background picture, caches, any data
 Remove-Item -Force "$App\frontend\design\background.jpg" -ErrorAction SilentlyContinue
 Get-ChildItem $App -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
