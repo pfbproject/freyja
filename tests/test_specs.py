@@ -152,7 +152,7 @@ def test_page_and_freyja_agree(bike, page):
     combos = [{k: v for k, v in zip(("WHL", "TYR", "MUD", "KIND"), c) if v}
               for c in product(("LOW", "DEEP", "NEW", "RIM"), ("25", "35", "42"), ("", "YES"), ("STD", "WIDE"))]
     js = f"const M = {json.dumps(_cat())};\n{fn}\nconsole.log(JSON.stringify({json.dumps(combos)}.map(c => clashes(c).length === 0)));"
-    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert out == [_try(bike, c)[0] for c in combos] and 5 < sum(out) < len(out)
 
 

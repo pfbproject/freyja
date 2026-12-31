@@ -36,7 +36,7 @@ def site(request, api, tmp_path):
     finger = re.search(r"KEY_SHA256 = '([0-9a-f]{64})'", php)[1]
     if request.param == "php":
         (tmp_path / "freyja").mkdir()
-        (tmp_path / "freyja" / "freyja-mailbox.php").write_text(php)
+        (tmp_path / "freyja" / "freyja-mailbox.php").write_bytes(z.read("freyja/freyja-mailbox.php"))
         keep = tmp_path / "freyja"
         p = subprocess.Popen(["php", "-S", f"127.0.0.1:{port}", "-t", str(tmp_path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
