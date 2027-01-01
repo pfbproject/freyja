@@ -3,3 +3,5 @@
 *.iss text eol=crlf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+# Mac and Linux scripts keep their own line endings, or they do not start
+*.command text eol=lf

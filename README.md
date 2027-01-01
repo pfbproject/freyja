@@ -1,5 +1,3 @@
-<!-- TODO before publishing: fill the GitHub URL and add a screenshot. -->
-
 # Freyja — a light, hands-on ERP
 
 Freyja is a practical ERP for small manufacturers and distributors: stock,
@@ -65,14 +63,13 @@ Checked against the code (not the notes) in December 2026. 220 automated tests p
 **Needed before running it on a network**
 - **Volume test.** SQLite runs in WAL mode with a 15 s wait on locks; it has
   not been tested yet with several people posting at the same time on a large
-  database (planned for the first week of December 2026).
+  database.
 - **Webshop access.** The website block asks for quotes; there is no online payment
   and no API key for other systems yet.
 
 **Functional gaps (on the to-do list)**
 - Wave picking · shop-floor screen · scanning from a phone camera
 - Pro-forma invoices and down payments · EU OSS VAT
-- Warranty claims against a manufacturer
 - Quality (inspection, non-conformities) · maintenance · forecasting ·
   manufacturing KPIs
 - Screens are in English only (printed documents and e-mails already follow
@@ -85,7 +82,7 @@ Download **`Freyja-Setup-1.1.0.exe`** from the
 else is needed: Python and everything Freyja uses come inside the installer.
 
 > Windows may show **"Windows protected your PC — unknown publisher"** the first
-> time: the 1.0 installer is not signed yet. Click **More info → Run anyway**.
+> time: the installer is not signed yet. Click **More info → Run anyway**.
 
 The installer asks one question:
 
@@ -174,6 +171,10 @@ Starting it again also brings in newer options and pictures; quotes and orders s
 Build a bike on the website and ask for a quote, then in Freyja **Sales > Website > Collect now**.
 Tick *Make the quotation automatically* there to skip the click.
 
+On a Mac (not tested much yet): install Python 3.11 or newer from
+[python.org](https://www.python.org/downloads/), open Terminal, type `bash` and a space,
+drag `start-bike-demo.command` into the window and press Enter.
+
 ## Configuration (environment variables)
 
 | Variable         | What it does                                                        |
@@ -237,12 +238,14 @@ Each test runs on a fresh temporary database; your real data is never touched.
 
 ## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+The installers are **not signed yet**. The plan is free code signing by
+[SignPath.io](https://about.signpath.io/), with a certificate from the
 [SignPath Foundation](https://signpath.org/).
 
-**Code signing policy.** Only installers built from this repository, by its automated
-build ([.github/workflows/build.yml](.github/workflows/build.yml), on GitHub's own
-machines), are signed — never a file built on a personal computer.
+**Code signing policy, once it is in place.** Only installers built from this
+repository, by its automated build
+([.github/workflows/build.yml](.github/workflows/build.yml), on GitHub's own
+machines), will be signed — never a file built on a personal computer.
 
 - Committers and reviewers: [members of the pfbproject organisation](https://github.com/orgs/pfbproject/people)
 - Approver of each signed release: Clément (PFB Project ltd)
