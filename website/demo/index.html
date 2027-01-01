@@ -120,7 +120,7 @@ main{display:block}#stage{display:contents}#scene{position:sticky;top:var(--belt
 </div>
 <script src="/freyja/freyja-catalogue.js" id="freyja-data"></script>
 <script>
-{
+(() => {
   const $ = id => document.getElementById(id), C = window.FREYJA_CATALOGUE;
   const BASE = $('freyja-data').src.replace(/[^/]*$/, '');               // the freyja folder of this website
   const add = (parent, tag, text, props) => { const e = Object.assign(document.createElement(tag), props); if (text) e.textContent = text; parent.append(e); return e; };
@@ -305,7 +305,7 @@ main{display:block}#stage{display:contents}#scene{position:sticky;top:var(--belt
       refresh();
     },
   };
-}
+})();
 </script>
 </section></main>
 <style>
@@ -319,7 +319,7 @@ footer{padding:20px max(4vw,16px);font-size:14px}
 <li><b>We build it</b>Once you accept, we order your parts, paint the frame and assemble the bike.</li></ol></section>
 <footer>Hollin is a fictional brand, made to show Freyja. Prices, sizes and lead times are examples.</footer>
 <script>
-{
+(() => {
 const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // The landscapes: three hills each, from far to near.
 const pines = (y, step, h) => { let d = `M-300 900V${y}`, k = 0; for (let x = -300; x < 2000; x += step) { const t = y - h * [1, .62, .85, .5, .95, .7][k++ % 6]; d += `L${x + step * .5} ${t}L${x + step} ${y}`; } return d + 'V900Z'; };
@@ -430,6 +430,6 @@ async function go(code) {
 $('again').onclick = async () => { scrollTo(0, 0); if (busy) return; busy = true; await rideIn(); busy = false; if (next !== now) go(next); };
 // The address can name the bike to open with: http://localhost:8090/#M1
 if (bikes.length) go((bikes.find(b => '#' + b.code === location.hash) || bikes[0]).code);
-}
+})();
 </script>
 </body></html>

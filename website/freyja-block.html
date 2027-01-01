@@ -29,7 +29,7 @@
 </div>
 <script src="/freyja/freyja-catalogue.js" id="freyja-data"></script>
 <script>
-{
+(() => {
   const $ = id => document.getElementById(id), C = window.FREYJA_CATALOGUE;
   const BASE = $('freyja-data').src.replace(/[^/]*$/, '');               // the freyja folder of this website
   const add = (parent, tag, text, props) => { const e = Object.assign(document.createElement(tag), props); if (text) e.textContent = text; parent.append(e); return e; };
@@ -214,5 +214,5 @@
       refresh();
     },
   };
-}
+})();
 </script>

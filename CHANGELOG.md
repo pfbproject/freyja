@@ -3,6 +3,11 @@
 All notable changes to Freyja. Versions follow [Semantic Versioning](https://semver.org):
 MAJOR.MINOR.PATCH — a MINOR adds features, a PATCH only fixes.
 
+## [Unreleased]
+
+- **Website in Safari**: the bike builder and the Hollin demo site stayed empty in Safari 16. If you already pasted
+  `freyja-block.html` into your website, paste the new one over it.
+
 ## [1.1.0] — 2026-12-30
 
 New tables and columns, added on their own at the first start (a backup is taken before).
